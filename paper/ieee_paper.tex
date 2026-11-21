@@ -1,0 +1,312 @@
+% IEEE conference paper (IEEEtran). Compile on Overleaf, or: pdflatex ieee_paper (twice).
+% Red \todo{...} marks items that need your data or a decision; see ../AUDIT.md.
+% All numbers come from paper.tex / README / emotion_fer/results. Nothing here is new data.
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{url}
+\graphicspath{{../figures/}{figures/}}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+% One author block: name, department, college, city, email (centred, same width style for all)
+\newcommand{\auth}[2]{\begin{tabular}[t]{@{}c@{}}%
+  {\normalsize #1}\\ {\small\itshape Dept. of Information Technology}\\
+  {\small\itshape S.R.K.R. Engineering College}\\ {\small Bhimavaram, India}\\ {\small #2}%
+\end{tabular}}
+
+\begin{document}
+
+\title{Emotion-Aware Indian Sign Language to English Translation\\
+Using MediaPipe Landmarks, TCN-BiGRU and a Small Language Model}
+
+\author{%
+\begin{tabular}[t]{@{}c@{}}
+\auth{M. Dattatreya}{XXXXX (email)}\hspace{2em}%
+\auth{Modalavalasa Sai Kumar}{ssai62568@gmail.com}\hspace{2em}%
+\auth{Marrapu Yaswanth}{marrapuyaswanth@gmail.com}\\[2.5ex]
+\auth{Maddirala Ajith Kumar}{ajithonlinee@gmail.com}\hspace{2em}%
+\auth{Kaligotla H V S Karthikeya}{kaligotlakarthikeya@gmail.com}
+\end{tabular}}
+
+\maketitle
+
+\begin{abstract}
+We present a pipeline that converts a video of Indian Sign Language (ISL) signing into an English sentence and an estimate of the signer's facial emotion.
+Body and hand landmarks are extracted with MediaPipe, the video is cut into signs at the short rests between them,
+each sign is classified by a compact temporal network (TCN--BiGRU with attention pooling, 1.01\,M parameters), and a small language model turns the recognised word sequence into a fluent sentence.
+On the 50-word INCLUDE-50 subset the classifier reaches $95.6\pm1.1\%$ top-1 accuracy over three seeds ($98.4\%$ for the single model used downstream).
+An ablation shows that temporal modelling is essential ($85.5\%$ without it) while the five sequence models we compare differ by less than the seed-to-seed spread.
+On 300 synthetic sentences built from held-out test clips, automatic splitting reaches a word error rate of $2.9\%$;
+against English references written by the authors, a 1.5B-parameter language model raises BLEU-4 from $3.9$ (word concatenation) to $55.2$.
+A ResNet18 facial-emotion branch (83.1\% accuracy, 74.8\% macro-F1 on FER+) is fused with the signs by time as a demonstration.
+All sentence results use synthetic sentences from one dataset; evaluation on real continuous signing is the main open test.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Indian Sign Language, sign language recognition, MediaPipe, temporal convolutional network, language model, facial emotion recognition, multimodal fusion
+\end{IEEEkeywords}
+
+\section{Introduction}
+Sign language is the primary language of many deaf people, and automatic translation could ease everyday communication.
+Indian Sign Language (ISL) has far fewer public resources than American or German sign languages. Large sentence-level ISL datasets have appeared only recently \cite{joshi2023isltranslate,joshi2024isign}, and recent sign language translation systems use large language models \cite{chen2024fla,hwang2025spamo}, while the widely used INCLUDE dataset (Sridhar et al., AI4Bharat, 2020) contains isolated signs.
+
+We ask how far a lightweight pipeline can go using isolated-sign data only. Instead of an end-to-end video-to-text model, which needs large sentence-level data and heavy computation, we combine
+(i) a classifier trained on isolated signs, (ii) a rule-based splitter that cuts a continuous video at the rests between signs, and
+(iii) a pretrained language model that produces a grammatical English sentence. A face branch adds the signer's emotion. Our contributions are:
+\begin{itemize}
+\item An open, landmark-based pipeline from ISL video to an English sentence and signer emotion that runs on a laptop CPU.
+\item A controlled ablation of the sign classifier (six variants, three seeds) showing which components matter at this data scale.
+\item An evaluation protocol for continuous recognition and sentence generation built from isolated test clips, reporting WER, BLEU and ROUGE-L, and separating the cost of splitting, recognition and language generation.
+\item A facial-emotion study (FER2013 vs.\ FER+, full vs.\ softened class weights) and a late, time-based fusion with the sign branch.
+\end{itemize}
+
+\section{Related Work}
+\textbf{ISL recognition and translation.}
+INCLUDE (Sridhar et al., AI4Bharat, 2020) provides isolated ISL signs and an official 50-word subset; it is the dataset we use. Patra et al.\ \cite{patra2024} propose a hierarchical windowed graph-attention network on skeleton keypoints, together with a new large isolated-sign dataset, and evaluate on INCLUDE among other datasets. Sentence-level ISL data has appeared only recently: ISLTranslate \cite{joshi2023isltranslate} has 31k ISL--English sentence or phrase pairs, and iSign \cite{joshi2024isign} more than 118k video--sentence or phrase pairs with several tasks, including translation.
+The INCLUDE authors (Sridhar et al., 2020) report 94.5\% top-1 on INCLUDE-50; our three-seed mean is 95.6\%. This is not a like-for-like comparison: their repository lists 766 training and 192 test videos, whereas we remove duplicate rows and use 675/77/191 clips, and the models and training differ.
+
+\textbf{Continuous recognition and translation.}
+Alyami and Luqman \cite{alyami2024} compare continuous recognition techniques, and Srivastava et al.\ \cite{srivastava2024} combine MediaPipe Holistic with deep networks. Recent gloss-free translation connects a visual encoder to a large language model \cite{chen2024fla,hwang2025spamo}. Segmenting individual signs from continuous video is handled by learned models: Low et al.\ \cite{low2025} label boundaries with a transformer on hand features, and Zhao et al.\ \cite{zhao2025mhb} add handshape information. For gloss-to-text, Fayyazsanavi et al.\ \cite{fayyazsanavi2024} fine-tune language models on gloss--text pairs, and Sincan and Bowden \cite{sincan2025spotter} pair a sign spotter with a language model that writes the sentence without translation-specific training, which is closest to our design.
+
+\textbf{Face and emotion.}
+In sign language the face also carries grammar. Funakoshi and Zhu \cite{funakoshi2025} study emotion recognition in signers, where grammatical and affective expressions overlap, and Pham and Avramidis \cite{pham2025} analyse how much the eyes, mouth and full face contribute to sign recognition. FER2013 (Goodfellow et al., 2013) and FER+ (Barsoum et al., 2016) are common emotion benchmarks, and recent FER2013 work combines label smoothing and clipped class weights with lightweight networks \cite{naik2026}.
+
+\textbf{Gaps and our response.}
+The papers above leave several practical gaps. We state, for each, what this work does and how far:
+\begin{itemize}
+\item \emph{Large sentence-level data and models} \cite{chen2024fla,hwang2025spamo,joshi2023isltranslate}. We train only on isolated INCLUDE-50 signs with a 1.01M-parameter classifier and a small language model, and run on a laptop CPU. \textbf{Addressed for a 50-word vocabulary}; we do not compare with end-to-end systems on sentence benchmarks.
+\item \emph{Boundaries learned from annotated continuous data} \cite{low2025,zhao2025mhb}. Our splitter is a rule on wrist height and speed and needs no annotation. \textbf{Partly addressed}: 2.9\% WER on synthetic sentences, but untested on real signing and dependent on pauses.
+\item \emph{Gloss-to-text needs paired data or a large model} \cite{fayyazsanavi2024,sincan2025spotter}. We use a prompted 1.5B local model, free and offline, reaching BLEU-4 55.2 on 37 author-written sequences. \textbf{Partly addressed}: it still omits a sign in 3--6\% of cases.
+\item \emph{Emotion models and signers' grammatical faces} \cite{funakoshi2025,pham2025}. We average over the signing period and give no tone below 40\% confidence, but our model is trained on non-signers. \textbf{Not solved}; fusion is a demonstration.
+\item \emph{Class imbalance in FER} \cite{naik2026}. Softened class weights raise Disgust F1 from 11.5 to 52.8 and macro-F1 from 65.7 to 74.8 against full weights. \textbf{Addressed} in our emotion model.
+\end{itemize}
+
+\section{Dataset}
+We use INCLUDE-50, the official 50-word subset of INCLUDE: 943 videos split officially into 675 training, 77 validation and 191 test clips.
+Two of the 50 words have no clip in the test split. Videos are sampled at 15 frames per second.
+INCLUDE is listed with 7 signers in the comparison of \cite{joshi2024isign}; we could not find in the dataset documentation which signer appears in which split, so signer overlap between splits is unknown.
+The dataset is released under CC BY-NC-SA 4.0 and we use it for non-commercial research only.
+For emotion we use FER2013 and FER+ with their official splits (28\,709 or 28\,224 training, 3\,589 or 3\,529 validation, 3\,589 or 3\,519 test images).
+
+\section{Method}
+Fig.~\ref{fig:overview} shows the workflow: two branches read the same video and are fused by time.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{workflow.pdf}
+\caption{Workflow of the proposed system. Top row (blue): sign branch from video to an English sentence. Bottom row (orange): face branch from video to an emotion timeline. Grey: fusion by time attaches the emotion seen during each sign, and over the whole signing period, to the sentence.}
+\label{fig:overview}
+\end{figure*}
+
+\subsection{Landmark features}
+Per frame, MediaPipe (Google) gives six upper-body pose points and 21 points per hand (144 base coordinates). Coordinates are centred on the shoulders and scaled by the median shoulder width.
+A hand missed by the whole-frame detector is searched again in a full-resolution crop around its pose wrist.
+We add hand-shape features (each hand relative to its wrist, scaled by hand size) and first and second temporal derivatives, giving \textbf{810 features per frame}.
+Over the 942 logged INCLUDE-50 videos, at least one hand is detected in 89.9\% of frames on average, and in 15.6\% of frames the hand is found only by the crop retry (so about 74\% of frames without it). 11 videos have a hand in fewer than half of their frames.
+
+\subsection{Sign classifier}
+A temporal convolutional network (TCN) (layer-normalised linear projection, four residual blocks with kernel 3 and dilations 1, 2, 4, 8, hidden size 128, receptive field 61 frames) feeds a two-layer bidirectional GRU (hidden size 128) followed by attention pooling over time and a linear layer over 50 words. Attention lets the model weight the frames where the sign happens over the resting frames. The model has 1.01\,M parameters (4.0\,MB).
+
+\textit{Training.} AdamW (learning rate $10^{-3}$, weight decay $10^{-3}$), cosine decay with 5 warm-up epochs, batch size 16, label smoothing 0.1, dropout 0.4, mixed precision, early stopping on validation top-1 (patience 25, at most 100 epochs).
+The checkpoint with the best validation accuracy is evaluated once on the test split.
+Augmentation: mirroring, temporal scaling, spatial transforms, coordinate noise, landmark dropout and time masking.
+
+\subsection{Splitting a video into signs}
+Signers lower both hands between signs. A frame is a rest if both wrists are below 1.2 shoulder widths under the shoulder line and nearly still ($<0.15$ per frame), or if both are below 1.5 regardless of speed.
+Height is the main cue because many signs hold the hands still for a moment, which a speed-only detector would cut in two. Raised stretches of at least 4 frames become signs; rests shorter than 2 frames do not split a sign.
+The thresholds were chosen from the observed statistics of INCLUDE clips; because the evaluated sentences are also built from INCLUDE clips, the splitting results may be optimistic.
+
+\subsection{Language model}
+The recognised words, in signing order, are given to Qwen2.5-1.5B-Instruct \cite{qwen2024} with a system prompt describing ISL grammar (no articles, no copula, often verb-final), seven worked examples, and the rule that every sign must appear. Signs below 0.6 confidence are passed with the runner-up word and the model picks one. If a sign is missing, the model is asked once more. Decoding is greedy.
+An optional Claude backend uses the same prompt; it is not evaluated in this paper. Only the sign words, never the video, are sent to an external service.
+
+\subsection{Facial emotion and fusion}
+A face is found with an OpenCV Haar cascade (largest face per frame, about 5 frames per second), cropped to $48\times48$ gray, resized to $112\times112$, and classified by an ImageNet-pretrained ResNet18 with a dropout and linear head over seven emotions (flip test-time augmentation).
+Training uses AdamW (backbone $10^{-4}$, head $10^{-3}$), cosine schedule over 20 epochs, label smoothing 0.1, standard augmentation. Three runs are compared: FER2013 labels; FER+ labels (majority vote) with full inverse-frequency class weights; and FER+ with softened weights ($\sqrt{\cdot}$, clipped to 0.5--3.0).
+Fusion is late and by time: each sign receives the mean emotion probabilities over its frames, the overall emotion is the mean over the signing period, and it sets the tone of the output (e.g., ``said calmly''); below 40\% confidence the sentence stays plain.
+
+\section{Experiments}
+\subsection{Isolated sign classification}
+Table~\ref{tab:ablation} compares six classifiers, each trained with three seeds on the same split.
+
+\begin{table}[!t]
+\centering
+\caption{INCLUDE-50 test results (191 clips), mean $\pm$ std over three seeds (population std).}
+\label{tab:ablation}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrcc@{}}
+\toprule
+Model & Params & Top-1 (\%) & Macro-F1 (\%) \\
+\midrule
+TCN+BiGRU+attn (ours) & 1009K & 95.64 $\pm$ 1.08 & 95.44 $\pm$ 1.88 \\
+TCN+BiGRU+mean pool & 1009K & 95.46 $\pm$ 1.31 & 95.72 $\pm$ 1.04 \\
+BiGRU+attn (no TCN) & 613K & 95.81 $\pm$ 1.96 & 95.74 $\pm$ 1.76 \\
+TCN+attn (no BiGRU) & 508K & 97.03 $\pm$ 0.89 & 96.31 $\pm$ 1.48 \\
+BiGRU baseline & 613K & 95.99 $\pm$ 1.08 & 95.69 $\pm$ 0.96 \\
+Mean-pool MLP & 112K & 85.51 $\pm$ 1.62 & 82.08 $\pm$ 2.14 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Removing temporal modelling costs about 10 points. Among sequence models, differences are at most 1.6 points, below the seed-to-seed spread, and one test clip is worth 0.5 points; we therefore make no claim that any is better. In particular the TCN without the BiGRU reaches the same accuracy with half the parameters. We keep the full model because it was fixed before the ablation.
+The single model used downstream reaches 98.4\% top-1 (95\% bootstrap CI 96.3--100\%), 100\% top-5 and 98.2\% macro-F1, at 4.3\,ms per clip on a GPU; the three-seed mean is the more representative figure. Its only three test errors are Dog$\rightarrow$Store/Shop, Summer$\rightarrow$Court and happy$\rightarrow$T-Shirt.
+
+
+
+\subsection{Continuous recognition on synthetic sentences}
+INCLUDE has no continuous sentences, so we build 300 sentences of 2--5 random held-out test clips joined directly, which fixes the true words and boundaries (Table~\ref{tab:seq}).
+
+\begin{table}[!t]
+\centering
+\caption{300 synthetic sentences of 2--5 signs, no pauses (single run).}
+\label{tab:seq}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Splitting & WER & ROUGE-L & BLEU-4 & Exact & Count ok \\
+ & (\%) & & & (\%) & (\%) \\
+\midrule
+Automatic & 2.9 & 0.972 & 0.921 & 89.7 & 99.7 \\
+Oracle & 1.2 & 0.989 & 0.964 & 95.7 & 100 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Automatic splitting costs 1.7 points of word accuracy against the true boundaries and finds the right number of signs in 99.7\% of sentences. Most remaining errors are classification confusions that also occur with oracle splitting.
+BLEU and ROUGE-L here are computed on word sequences and do not measure translation quality.
+
+\subsection{English sentence generation}
+We wrote 39 gloss sequences (2--3 signs) over the INCLUDE-50 vocabulary with two English references each; 37 are usable because the words of the other two have no clip in the test split. The references were written by the authors as best-guess readings of the glosses and have not been validated by an ISL-fluent annotator.
+Two of the 37 sequences also appear as prompt examples; excluding them lowers the language-model BLEU-4 from 62.4 to 60.9 on true glosses and from 56.4 to 54.8 on recognised signs (first clip draw), so the effect is small but we report it.
+For each sequence, real test clips are joined into one video and passed through the full pipeline. We compare word concatenation with the language model on recognised and on true signs (upper bound), using sacreBLEU, ROUGE-L and \emph{sign coverage} (share of true signs present in the output); mean $\pm$ std over five clip draws.
+
+\begin{table}[!t]
+\centering
+\caption{English sentence quality vs.\ author-written references (37 sequences, five clip draws).}
+\label{tab:english}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Generator & Input & BLEU-4 & ROUGE-L & Cov. (\%) \\
+\midrule
+Concatenation & recognised & 3.9 $\pm$ 0.0 & 57.1 $\pm$ 0.6 & 96.8 \\
+ & true & 4.0 & 59.3 & 100.0 \\
+Qwen2.5-1.5B & recognised & 55.2 $\pm$ 1.5 & 78.9 $\pm$ 1.0 & 94.1 \\
+ & true & 62.4 & 83.2 & 97.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The language model raises BLEU-4 from 3.9 to 55.2 because ISL glosses lack the articles and verbs English requires. Recognition errors cost about 7 BLEU points (62.4 vs.\ 55.2), and the model omits a sign in roughly 3--6\% of cases.
+
+\subsection{Facial emotion}
+Table~\ref{tab:fer} gives the three emotion runs (single run each, PrivateTest, flip TTA).
+FER+ with full inverse-frequency weights gives Disgust (0.8\% of training images) a $17\times$ weight and over-predicts it (284 predictions for 28 true samples), lowering macro-F1 despite higher accuracy than FER2013; softened weights fix this (25 predicted). Best model: FER+ with soft weights.
+FER2013 and FER+ scores are not directly comparable because the labels differ, and the best model was chosen on the test split, which is mildly optimistic.
+
+\begin{table}[!t]
+\centering
+\caption{Facial emotion, PrivateTest (single run each).}
+\label{tab:fer}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & FER2013 & FER+ full & FER+ soft \\
+\midrule
+Accuracy (\%) & 69.30 & 75.13 & \textbf{83.09} \\
+Macro-F1 (\%) & 67.96 & 65.67 & \textbf{74.83} \\
+Disgust F1 (\%) & 70.8 & 11.5 & 52.8 \\
+Disgust pred./true & 41/55 & 284/28 & 25/28 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Fusion (demonstration)}
+On the demo clip \emph{I\_happy} the system outputs: signs I (93\%), happy (97\%); sentence ``I am happy.''; emotion Neutral (62\%, face found in 22/22 sampled frames); final ``I am happy.'' --- said calmly. The signer's face is neutral in this clip, so this is a correct reading of the face.
+This is a single qualitative example, not an evaluation; the fusion is presented as a demonstration only, and a quantitative evaluation on clips with labelled emotion is future work.
+
+\subsection{Real continuous signing: future work}
+The results above use sentences built from dataset clips. Evaluation on real, freely recorded continuous signing by new signers has not yet been performed, so we make no claim about performance outside the dataset. The evaluation tool is included in the released code (\texttt{evaluate\_real\_videos.py}) and measuring word error rate, exact-match rate and sentence quality on such recordings is the next step of this work.
+
+\section{Limitations}
+We group the limitations of the system by where they arise.
+
+\subsection{Evaluation and data}
+\begin{itemize}
+\item \textbf{Synthetic sentences.} Continuous results use joined clips with the same signers and conditions as the training data, so they likely overestimate real performance. Joined clips also lack co-articulation between neighbouring signs.
+\item \textbf{Small test set.} 191 clips (3--7 per word); differences of about one point are not meaningful, and three seeds give only a rough spread.
+\item \textbf{Signer independence is unverified.} We do not know whether signers overlap between the splits, so no signer-independent claim is made.
+\item \textbf{Vocabulary.} Only 50 isolated words are covered. There is no fingerspelling, no numbers beyond the vocabulary, and no out-of-vocabulary rejection: an unknown sign is forced into one of the 50 classes.
+\item \textbf{Weak references.} The 37 evaluated sequences have 2--3 signs, author-written references, and two overlap with the prompt examples; BLEU on such short sentences is unstable.
+\item \textbf{Single dataset and recording style.} Thresholds and models are fitted to INCLUDE (a fixed camera, upper-body view, plain background); other cameras, lighting or backgrounds are untested.
+\end{itemize}
+
+\subsection{Recognition and splitting}
+\begin{itemize}
+\item \textbf{Pauses are required.} Splitting assumes the signer lowers both hands between signs. Fast, fluent signing with no rest, or signs performed with the hands low, can merge or cut signs. Its thresholds come from INCLUDE statistics.
+\item \textbf{Manual features only.} The classifier uses hands and upper-body pose. Non-manual markers (eyebrows, mouth shapes, head movement) carry grammar in ISL, for example for questions and negation, and are not used; face landmarks were tried and lowered accuracy in an earlier study on another dataset.
+\item \textbf{Isolated-sign training.} The model never sees continuous signing, so transitions and context effects are handled only by the splitter.
+\item \textbf{Detector dependence.} Accuracy depends on MediaPipe finding the hands. Small hands in high-resolution video needed a full-resolution crop retry, which costs extra computation, and occlusion or motion blur can still lose a hand.
+\item \textbf{Offline, one signer.} The pipeline processes a whole recorded video, not a live stream, and assumes a single signer in view.
+\end{itemize}
+
+\subsection{Sentence generation}
+\begin{itemize}
+\item \textbf{Omissions and additions.} The 1.5B language model omits a sign in 3--6\% of cases and can add words that were not signed. A retry reduces but does not remove this.
+\item \textbf{Gloss-to-English is guesswork.} The model sees only a word sequence, not the video, so it cannot recover ISL grammar that is signed non-manually (tense, questions, negation); it relies on the prompt and seven examples.
+\item \textbf{Error propagation.} A wrong sign is turned into a fluent but wrong sentence; recognition errors cost about 7 BLEU points, and fluent output can hide them from a reader.
+\item \textbf{Cost and latency.} On a CPU the local model needs several minutes per sentence; the Claude backend is fast but needs internet access and an API key.
+\end{itemize}
+
+\subsection{Emotion and fusion}
+\begin{itemize}
+\item \textbf{Domain mismatch.} The FER models are trained on small posed or web photos at $48\times48$ pixels, not on signers; sign-language facial movement is partly grammatical and can be misread as emotion.
+\item \textbf{Weak classes and single runs.} Disgust and Fear remain hard, every emotion result is one training run, and the best model was selected on the test split.
+\item \textbf{Face detection.} The Haar cascade works for frontal faces and can miss turned or small faces; the largest face is assumed to be the signer.
+\item \textbf{Fusion is unevaluated and coarse.} It is a late, rule-based combination checked on one demo clip; it only chooses an adverb and punctuation and does not change the translation. Averaging over the signing period hides emotion changes.
+\end{itemize}
+
+\subsection{Ethics, privacy and deployment}
+\begin{itemize}
+\item \textbf{Not for communication-critical use.} Errors in medical, legal or emergency settings could cause harm; the system has not been tested with deaf users, and it should support, not replace, interpreters.
+\item \textbf{Privacy.} Videos of faces are sensitive. The Claude backend sends only sign words to an external service, and the web app logs translations locally.
+\item \textbf{Licence and fairness.} INCLUDE is non-commercial (CC BY-NC-SA). Landmark detection and facial emotion models may perform unevenly across skin tones, lighting and signer styles; we did not measure this.
+\end{itemize}
+
+\subsection{Future work}
+Real continuous-signing evaluation with several signers; training on continuous data with CTC or a gloss-free translation model; adding non-manual features; an out-of-vocabulary class; a larger vocabulary (INCLUDE-263); ISL-fluent validation of references; streaming inference; and an emotion model trained on signers with a quantitative fusion study.
+
+\section{Conclusion}
+A landmark-based pipeline with a compact classifier, a rest-based splitter and a small language model turns ISL into English on the INCLUDE-50 vocabulary, with a word error rate of 2.9\% on synthetic sentences and BLEU-4 of 55.2 against author-written references, and adds a facial-emotion estimate.
+The ablation shows temporal modelling is the essential ingredient and that several architectures perform equally at this data scale.
+The key open questions are performance on real, signer-independent continuous signing and a quantitative evaluation of the emotion fusion.
+
+\section*{Acknowledgment}
+XXXXX (acknowledgment). Code: XXXXX (repository URL).
+
+\begin{thebibliography}{99}
+\bibitem{naik2026} S.~Naik, S.~Bagayatkar, and P.~Singh, ``Facial emotion recognition on FER-2013 using an EfficientNetB2-based approach,'' arXiv:2601.18228, 2026.
+\bibitem{funakoshi2025} K.~Funakoshi and Y.~Zhu, ``Emotion recognition in signers,'' arXiv:2512.15376, 2025.
+\bibitem{zhao2025mhb} M.~Zhao \emph{et al.}, ``MHB: Multimodal handshape-aware boundary detection for continuous sign language recognition,'' arXiv:2511.19907, 2025.
+\bibitem{pham2025} D.~N.~Pham and E.~Avramidis, ``The importance of facial features in vision-based sign language recognition: Eyes, mouth or full face?'' in \emph{Proc. Int. Workshop on Sign Language Translation and Avatar Technologies (ACM IVA)}, 2025.
+\bibitem{sincan2025spotter} O.~M.~Sincan and R.~Bowden, ``Spotter+GPT: Turning sign spottings into sentences with LLMs,'' in \emph{Proc. Int. Workshop on Sign Language Translation and Avatar Technologies (ACM IVA)}, 2025.
+\bibitem{low2025} J.~Low, H.~Walsh, O.~M.~Sincan, and R.~Bowden, ``Hands-On: Segmenting individual signs from continuous sequences,'' in \emph{Proc. IEEE Int. Conf. Automatic Face and Gesture Recognition (FG)}, 2025.
+\bibitem{hwang2025spamo} E.~J.~Hwang, S.~Cho, J.~Lee, and J.~C.~Park, ``An efficient sign language translation using spatial configuration and motion dynamics with LLMs,'' in \emph{Proc. NAACL}, 2025.
+\bibitem{qwen2024} Qwen Team, ``Qwen2.5 technical report,'' arXiv:2412.15115, 2024.
+\bibitem{srivastava2024} S.~Srivastava, S.~Singh, Pooja, and S.~Prakash, ``Continuous sign language recognition system using deep learning with MediaPipe Holistic,'' arXiv:2411.04517, 2024.
+\bibitem{patra2024} S.~Patra, A.~Maitra, M.~Tiwari, K.~Kumaran, S.~Prabhu, S.~Punyeshwarananda, and S.~Samanta, ``Hierarchical windowed graph attention network and a large scale dataset for isolated Indian Sign Language recognition,'' arXiv:2407.14224, 2024.
+\bibitem{fayyazsanavi2024} P.~Fayyazsanavi, A.~Anastasopoulos, and J.~Ko\v{s}eck\'a, ``Gloss2Text: Sign language gloss translation using LLMs and semantically aware label smoothing,'' arXiv:2407.01394, 2024.
+\bibitem{joshi2024isign} A.~Joshi \emph{et al.}, ``iSign: A benchmark for Indian Sign Language processing,'' in \emph{Findings of the ACL: ACL 2024}, 2024, pp.~10827--10844.
+\bibitem{alyami2024} S.~Alyami and H.~Luqman, ``A comparative study of continuous sign language recognition techniques,'' arXiv:2406.12369, 2024.
+\bibitem{chen2024fla} Z.~Chen \emph{et al.}, ``Factorized learning assisted with large language model for gloss-free sign language translation,'' in \emph{Proc. LREC-COLING}, 2024.
+\bibitem{joshi2023isltranslate} A.~Joshi, S.~Agrawal, and A.~Modi, ``ISLTranslate: Dataset for translating Indian Sign Language,'' in \emph{Findings of the ACL: ACL 2023}, 2023.
+\end{thebibliography}
+\end{document}

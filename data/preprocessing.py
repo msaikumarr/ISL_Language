@@ -1,405 +1,383 @@
 """
-Data preprocessing pipeline for ISL-CSLTR.
-Handles normalization, temporal derivatives, and augmentation.
+Data preprocessing pipeline for sign videos.
+
+Feature extraction (slow, MediaPipe) is done once per video and saved as
+normalised base features of shape (frames, 144). Augmentation and temporal
+derivatives are applied on the fly in the Dataset, so every epoch sees a
+different augmentation and the saved features can be reused across splits.
 """
 
 import os
+import re
+import json
 import numpy as np
 from typing import Dict, List, Tuple, Optional
-import json
 from tqdm import tqdm
 import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import get_config, Config
-from data.feature_extraction import MediaPipeExtractor, extract_features_from_video
+from config import get_config, Config, FACE_NOSE, FACE_EYE_OUTER, FACE_MIRROR_PAIRS
 
 
 class FeatureNormalizer:
     """
     Normalize pose and hand features using shoulder-centered coordinates.
     """
-    
+
     def __init__(self, config: Config):
-        """
-        Initialize normalizer.
-        
-        Args:
-            config: Configuration object
-        """
         self.config = config
         self.preprocessing = config.preprocessing
         self.mediapipe = config.mediapipe
-        
-        # Calculate indices for shoulder landmarks in flattened array
+
         # Pose landmarks order: [11, 12, 13, 14, 15, 16] = [L_shoulder, R_shoulder, ...]
-        # Each landmark has 3 values (x, y, z)
-        self.left_shoulder_idx = 0 * 3  # Index 11 -> position 0 in extracted
-        self.right_shoulder_idx = 1 * 3  # Index 12 -> position 1 in extracted
-        
-        # Feature dimensions
+        self.left_shoulder_idx = 0 * 3
+        self.right_shoulder_idx = 1 * 3
+
         self.num_pose_landmarks = len(self.mediapipe.pose_landmarks_indices)
         self.pose_dim = self.num_pose_landmarks * 3
         self.hand_dim = self.mediapipe.num_hand_landmarks * 3
-    
+
+        face = list(self.mediapipe.face_landmarks_indices) if self.mediapipe.use_face else []
+        self.num_face_landmarks = len(face)
+        self.face_start = self.num_pose_landmarks + 2 * self.mediapipe.num_hand_landmarks
+        if face:
+            self.face_nose = face.index(FACE_NOSE)
+            self.face_eyes = tuple(face.index(i) for i in FACE_EYE_OUTER)
+
     def normalize_features(self, features: np.ndarray) -> np.ndarray:
         """
-        Apply normalization to features.
-        
+        Centre every landmark on the per-frame mid-shoulder point and divide
+        by the video's median inter-shoulder distance. Missing hands (all
+        zeros) stay zero.
+
         Args:
-            features: Raw features of shape (num_frames, num_features)
-            
-        Returns:
-            Normalized features of same shape
+            features: Raw features of shape (num_frames, 144)
         """
         if len(features) == 0:
             return features
-        
-        normalized = features.copy()
-        
-        for i in range(len(normalized)):
-            normalized[i] = self._normalize_frame(normalized[i])
-        
-        return normalized
-    
-    def _normalize_frame(self, frame_features: np.ndarray) -> np.ndarray:
-        """
-        Normalize a single frame's features.
-        
-        Args:
-            frame_features: Features for one frame
-            
-        Returns:
-            Normalized features
-        """
-        normalized = frame_features.copy()
-        
-        # Extract shoulder positions
-        left_shoulder = frame_features[self.left_shoulder_idx:self.left_shoulder_idx + 3]
-        right_shoulder = frame_features[self.right_shoulder_idx:self.right_shoulder_idx + 3]
-        
-        # Calculate center point (midpoint between shoulders)
+
+        num_frames = len(features)
+        points = features.reshape(num_frames, -1, 3).astype(np.float32)
+
+        left_shoulder = points[:, self.left_shoulder_idx // 3]
+        right_shoulder = points[:, self.right_shoulder_idx // 3]
+
         if self.preprocessing.normalize_to_shoulder:
             center = (left_shoulder + right_shoulder) / 2
         else:
-            center = np.zeros(3)
-        
-        # Calculate scale factor (inter-shoulder distance)
+            center = np.zeros((num_frames, 3), dtype=np.float32)
+
         if self.preprocessing.use_inter_shoulder_scaling:
-            scale = np.linalg.norm(left_shoulder - right_shoulder)
-            if scale < 1e-6:  # Avoid division by zero
-                scale = 1.0
+            # One scale per video (median shoulder width) - a per-frame scale
+            # explodes on frames where the shoulders are mis-detected
+            widths = np.linalg.norm(left_shoulder - right_shoulder, axis=1)
+            widths = widths[widths > 1e-6]
+            video_scale = float(np.median(widths)) if len(widths) else 1.0
+            scale = np.full(num_frames, video_scale, dtype=np.float32)
         else:
-            scale = 1.0
-        
-        # Apply normalization to pose landmarks
-        for j in range(self.num_pose_landmarks):
-            idx = j * 3
-            normalized[idx:idx + 3] = (frame_features[idx:idx + 3] - center) / scale
-        
-        # Apply normalization to left hand
-        hand_start = self.pose_dim
-        for j in range(self.mediapipe.num_hand_landmarks):
-            idx = hand_start + j * 3
-            if np.any(frame_features[idx:idx + 3] != 0):  # Only if hand detected
-                normalized[idx:idx + 3] = (frame_features[idx:idx + 3] - center) / scale
-        
-        # Apply normalization to right hand
-        hand_start = self.pose_dim + self.hand_dim
-        for j in range(self.mediapipe.num_hand_landmarks):
-            idx = hand_start + j * 3
-            if np.any(frame_features[idx:idx + 3] != 0):  # Only if hand detected
-                normalized[idx:idx + 3] = (frame_features[idx:idx + 3] - center) / scale
-        
-        return normalized
-    
+            scale = np.ones(num_frames, dtype=np.float32)
+
+        present = np.any(points != 0, axis=2, keepdims=True)
+        normalized = (points - center[:, None, :]) / scale[:, None, None]
+        normalized = np.where(present, normalized, 0.0)
+
+        return normalized.reshape(num_frames, -1).astype(np.float32)
+
+    def add_hand_shape(self, features: np.ndarray) -> np.ndarray:
+        """
+        Append local shape features (num_frames, 279) -> (num_frames, 540):
+          * each hand relative to its wrist, divided by the wrist-to-middle-knuckle distance
+          * the face relative to the nose tip, divided by the outer-eye-corner distance
+        Missing hands/faces and missing landmarks stay zero.
+        """
+        if not getattr(self.preprocessing, 'use_hand_shape', False):
+            return features
+        num_frames = len(features)
+        points = features.reshape(num_frames, -1, 3)
+        num_hand = self.mediapipe.num_hand_landmarks
+        groups = [
+            (self.num_pose_landmarks, num_hand, 0, (0, 9)),
+            (self.num_pose_landmarks + num_hand, num_hand, 0, (0, 9)),
+        ]
+        if self.num_face_landmarks and points.shape[1] > self.face_start:
+            groups.append((self.face_start, self.num_face_landmarks, self.face_nose, self.face_eyes))
+        parts = [features]
+        for start, count, origin, (a, b) in groups:
+            group = points[:, start:start + count]
+            ref = group[:, origin:origin + 1]
+            size = np.linalg.norm(group[:, b] - group[:, a], axis=1)
+            size = np.where(size > 1e-6, size, 1.0)
+            shape = (group - ref) / size[:, None, None]
+            present = np.any(group != 0, axis=2, keepdims=True) & np.any(ref != 0, axis=2, keepdims=True)
+            parts.append(np.where(present, shape, 0.0).reshape(num_frames, -1))
+        return np.concatenate(parts, axis=1).astype(np.float32)
+
     def add_temporal_derivatives(self, features: np.ndarray) -> np.ndarray:
         """
-        Add velocity and acceleration features.
-        
+        Append velocity and acceleration features.
+
         Args:
             features: Normalized features of shape (num_frames, base_features)
-            
+
         Returns:
-            Features with derivatives of shape (num_frames, base_features * 3)
+            Features of shape (num_frames, base_features * 3)
         """
-        num_frames, base_dim = features.shape
-        
-        # Initialize output array
-        output_dim = base_dim
-        if self.preprocessing.use_velocity:
-            output_dim += base_dim
-        if self.preprocessing.use_acceleration:
-            output_dim += base_dim
-        
-        output = np.zeros((num_frames, output_dim), dtype=np.float32)
-        
-        # Copy base features
-        output[:, :base_dim] = features
-        
-        idx = base_dim
-        
-        # Add velocity (first-order derivative)
+        parts = [features]
         if self.preprocessing.use_velocity:
             velocity = np.zeros_like(features)
             velocity[1:] = features[1:] - features[:-1]
-            output[:, idx:idx + base_dim] = velocity
-            idx += base_dim
-        
-        # Add acceleration (second-order derivative)
+            parts.append(velocity)
         if self.preprocessing.use_acceleration:
             acceleration = np.zeros_like(features)
-            if num_frames > 2:
+            if len(features) > 2:
                 acceleration[2:] = features[2:] - 2 * features[1:-1] + features[:-2]
-            output[:, idx:idx + base_dim] = acceleration
-        
-        return output
+            parts.append(acceleration)
+        return np.concatenate(parts, axis=1).astype(np.float32)
 
 
 class DataAugmenter:
     """
-    Data augmentation for training data.
+    Data augmentation applied to normalised base features (frames, 144).
     """
-    
+
     def __init__(self, config: Config):
-        """
-        Initialize augmenter.
-        
-        Args:
-            config: Configuration object
-        """
         self.config = config
         self.preprocessing = config.preprocessing
-    
-    def augment(self, features: np.ndarray, seed: Optional[int] = None) -> np.ndarray:
+
+    def augment(self, features: np.ndarray, rng: Optional[np.random.Generator] = None) -> np.ndarray:
+        rng = rng or np.random.default_rng()
+        augmented = self._mirror(features, rng)
+        augmented = self._temporal_scale(augmented, rng)
+        augmented = self._spatial_transform(augmented, rng)
+        augmented = self._add_spatial_noise(augmented, rng)
+        augmented = self._landmark_dropout(augmented, rng)
+        augmented = self._time_mask(augmented, rng)
+        return augmented.astype(np.float32)
+
+    def _mirror(self, features: np.ndarray, rng) -> np.ndarray:
         """
-        Apply augmentation to features.
-        
-        Args:
-            features: Input features of shape (num_frames, num_features)
-            seed: Random seed for reproducibility
-            
-        Returns:
-            Augmented features
+        Flip left/right: negate x (features are centred on the shoulders) and
+        swap left/right pose points and the two hands.
         """
-        if seed is not None:
-            np.random.seed(seed)
-        
-        augmented = features.copy()
-        
-        # Temporal scaling
-        augmented = self._temporal_scale(augmented)
-        
-        # Spatial noise
-        augmented = self._add_spatial_noise(augmented)
-        
-        # Landmark dropout
-        augmented = self._landmark_dropout(augmented)
-        
-        return augmented
-    
-    def _temporal_scale(self, features: np.ndarray) -> np.ndarray:
-        """Apply random temporal scaling (speed variation)."""
+        if rng.random() >= getattr(self.preprocessing, 'mirror_prob', 0.0):
+            return features
+        mp_cfg = self.config.mediapipe
+        num_pose = len(mp_cfg.pose_landmarks_indices)
+        num_hand = mp_cfg.num_hand_landmarks
+        points = features.reshape(len(features), -1, 3).copy()
+        present = np.any(points != 0, axis=2)
+        points[..., 0] = np.where(present, -points[..., 0], 0.0)
+        # Pose points come in (left, right) pairs: shoulders, elbows, wrists
+        pose_order = [i ^ 1 for i in range(num_pose)]
+        hand_order = list(range(num_pose + num_hand, num_pose + 2 * num_hand)) + \
+            list(range(num_pose, num_pose + num_hand))
+        face_order = []
+        face_start = num_pose + 2 * num_hand
+        if points.shape[1] > face_start:
+            face = list(mp_cfg.face_landmarks_indices)
+            mirror = {i: i for i in face}
+            for a, b in FACE_MIRROR_PAIRS:
+                mirror[a], mirror[b] = b, a
+            face_order = [face_start + face.index(mirror[i]) for i in face]
+        points = points[:, pose_order + hand_order + face_order]
+        return points.reshape(len(features), -1)
+
+    def _temporal_scale(self, features: np.ndarray, rng) -> np.ndarray:
+        """Random speed change by resampling the sequence."""
         scale_min, scale_max = self.preprocessing.temporal_scale_range
-        scale = np.random.uniform(scale_min, scale_max)
-        
         num_frames = len(features)
-        new_num_frames = int(num_frames * scale)
-        
-        if new_num_frames == num_frames:
+        new_num_frames = max(2, int(round(num_frames * rng.uniform(scale_min, scale_max))))
+        if new_num_frames == num_frames or num_frames < 2:
             return features
-        
-        # Interpolate to new length
-        old_indices = np.linspace(0, num_frames - 1, num_frames)
-        new_indices = np.linspace(0, num_frames - 1, new_num_frames)
-        
-        augmented = np.zeros((new_num_frames, features.shape[1]), dtype=np.float32)
-        for i in range(features.shape[1]):
-            augmented[:, i] = np.interp(new_indices, old_indices, features[:, i])
-        
-        return augmented
-    
-    def _add_spatial_noise(self, features: np.ndarray) -> np.ndarray:
-        """Add Gaussian noise to spatial coordinates."""
-        noise = np.random.normal(0, self.preprocessing.spatial_noise_std, features.shape)
-        return features + noise.astype(np.float32)
-    
-    def _landmark_dropout(self, features: np.ndarray) -> np.ndarray:
-        """Randomly drop landmarks (set to zero)."""
-        if self.preprocessing.dropout_landmarks_prob <= 0:
+
+        old_t = np.linspace(0, 1, num_frames)
+        new_t = np.linspace(0, 1, new_num_frames)
+        # Keep "missing" (zero) hands missing rather than interpolating towards zero
+        nearest = np.clip(np.round(new_t * (num_frames - 1)).astype(int), 0, num_frames - 1)
+        resampled = np.stack([np.interp(new_t, old_t, features[:, i]) for i in range(features.shape[1])], axis=1)
+        missing = features[nearest] == 0
+        resampled[missing] = 0
+        return resampled
+
+    def _spatial_transform(self, features: np.ndarray, rng) -> np.ndarray:
+        """Small random rotation (in the image plane) and scaling around the shoulder centre."""
+        angle = np.deg2rad(rng.uniform(-10, 10))
+        scale = rng.uniform(0.9, 1.1)
+        rot = np.array([
+            [np.cos(angle), -np.sin(angle), 0],
+            [np.sin(angle), np.cos(angle), 0],
+            [0, 0, 1],
+        ], dtype=np.float32) * scale
+        points = features.reshape(len(features), -1, 3)
+        present = np.any(points != 0, axis=2, keepdims=True)
+        points = np.where(present, points @ rot.T, 0.0)
+        return points.reshape(len(features), -1)
+
+    def _add_spatial_noise(self, features: np.ndarray, rng) -> np.ndarray:
+        """Gaussian noise on detected landmarks only."""
+        noise = rng.normal(0, self.preprocessing.spatial_noise_std, features.shape)
+        return np.where(features != 0, features + noise, 0.0)
+
+    def _landmark_dropout(self, features: np.ndarray, rng) -> np.ndarray:
+        """Randomly zero out individual landmarks."""
+        p = self.preprocessing.dropout_landmarks_prob
+        if p <= 0:
             return features
-        
-        augmented = features.copy()
-        
-        # Create dropout mask (drop entire landmark, i.e., 3 consecutive values)
-        num_landmarks = features.shape[1] // 3
-        
-        for i in range(len(augmented)):
-            dropout_mask = np.random.random(num_landmarks) < self.preprocessing.dropout_landmarks_prob
-            for j, drop in enumerate(dropout_mask):
-                if drop:
-                    augmented[i, j*3:(j+1)*3] = 0
-        
-        return augmented
+        points = features.reshape(len(features), -1, 3).copy()
+        drop = rng.random(points.shape[:2]) < p
+        points[drop] = 0
+        return points.reshape(len(features), -1)
+
+    def _time_mask(self, features: np.ndarray, rng) -> np.ndarray:
+        """Blank one random span of frames (as if the signer was not detected)."""
+        max_len = int(len(features) * getattr(self.preprocessing, 'time_mask_max_frac', 0.0))
+        if max_len < 1 or rng.random() >= getattr(self.preprocessing, 'time_mask_prob', 0.0):
+            return features
+        span = rng.integers(1, max_len + 1)
+        start = rng.integers(0, len(features) - span + 1)
+        features = features.copy()
+        features[start:start + span] = 0
+        return features
+
+
+def feature_filename(sample: Dict) -> str:
+    """File name for a sample's features (independent of which split it is in)."""
+    name = sample.get('sample_id') or f"{sample['folder_name']}/{sample['video_filename']}"
+    name = os.path.splitext(name)[0]
+    return re.sub(r'[^\w\-]+', '_', name).strip('_') + ".npy"
+
+
+def feature_path_for(sample: Dict, config: Config) -> str:
+    return os.path.join(config.paths.features_dir, feature_filename(sample))
+
+
+def video_path_for(sample: Dict, config: Config) -> str:
+    """Resolve a sample's video, relative to the configured videos folder."""
+    if sample.get('video_relpath'):
+        return os.path.join(config.paths.videos_dir, *sample['video_relpath'].split('/'))
+    return sample['video_path']
 
 
 def preprocess_video(
     video_path: str,
     config: Config,
-    extractor: MediaPipeExtractor,
+    extractor,
     normalizer: FeatureNormalizer,
-    augmenter: Optional[DataAugmenter] = None,
-    augment: bool = False
 ) -> Tuple[np.ndarray, Dict]:
     """
-    Full preprocessing pipeline for a single video.
-    
-    Args:
-        video_path: Path to video file
-        config: Configuration object
-        extractor: MediaPipe extractor
-        normalizer: Feature normalizer
-        augmenter: Optional data augmenter
-        augment: Whether to apply augmentation
-        
-    Returns:
-        Tuple of (processed features, metadata)
+    Extract and normalise base features (frames, 144) for one video.
     """
-    # Extract raw features
+    from data.feature_extraction import extract_features_from_video
+
     features, metadata = extract_features_from_video(video_path, config, extractor)
-    
-    # Check minimum length
+
     if len(features) < config.preprocessing.min_video_length:
         metadata['skipped'] = True
         metadata['skip_reason'] = 'too_short'
         return features, metadata
-    
-    # Normalize
+    if metadata['valid_frames'] == 0:
+        metadata['skipped'] = True
+        metadata['skip_reason'] = 'no_pose_detected'
+        return features, metadata
+
     features = normalizer.normalize_features(features)
-    
-    # Add temporal derivatives
-    features = normalizer.add_temporal_derivatives(features)
-    
-    # Augment if requested
-    if augment and augmenter is not None:
-        features = augmenter.augment(features)
-    
-    metadata['processed_shape'] = features.shape
+    metadata['processed_shape'] = list(features.shape)
     metadata['skipped'] = False
-    
     return features, metadata
+
+
+# --- multiprocessing helpers -------------------------------------------------
+
+_worker_state = {}
+
+
+def _init_worker():
+    from data.feature_extraction import MediaPipeExtractor
+    config = get_config()
+    _worker_state['config'] = config
+    _worker_state['extractor'] = MediaPipeExtractor(config.mediapipe, config.paths.mediapipe_models_dir)
+    _worker_state['normalizer'] = FeatureNormalizer(config)
+
+
+def _process_one(job: Tuple[str, str]) -> Dict:
+    video_path, out_path = job
+    try:
+        features, metadata = preprocess_video(
+            video_path, _worker_state['config'], _worker_state['extractor'], _worker_state['normalizer']
+        )
+        if not metadata.get('skipped'):
+            tmp_path = out_path[:-4] + ".tmp.npy"
+            np.save(tmp_path, features)
+            os.replace(tmp_path, out_path)
+        metadata.pop('video_path', None)
+        return {'video': video_path, **metadata}
+    except Exception as e:
+        return {'video': video_path, 'skipped': True, 'skip_reason': f'error: {e}'}
 
 
 def preprocess_dataset(
     config: Config,
     splits: Dict[str, List[Dict]],
-    save_features: bool = True
-) -> Dict[str, Dict]:
+    num_workers: int = 1,
+    overwrite: bool = False,
+) -> Dict[str, int]:
     """
-    Preprocess entire dataset and optionally save features.
-    
-    Args:
-        config: Configuration object
-        splits: Dataset splits from split_dataset.py
-        save_features: Whether to save extracted features to disk
-        
-    Returns:
-        Dictionary with preprocessing statistics
+    Extract features for every video in the splits. Videos whose feature file
+    already exists are skipped, so this can be re-run after an interruption.
     """
-    # Initialize components
-    extractor = MediaPipeExtractor(config.mediapipe)
-    normalizer = FeatureNormalizer(config)
-    augmenter = DataAugmenter(config)
-    
-    stats = {
-        'train': {'processed': 0, 'skipped': 0, 'total_frames': 0},
-        'val': {'processed': 0, 'skipped': 0, 'total_frames': 0},
-        'test': {'processed': 0, 'skipped': 0, 'total_frames': 0},
-    }
-    
+    os.makedirs(config.paths.features_dir, exist_ok=True)
+
+    jobs = []
+    seen = set()
+    for samples in splits.values():
+        for sample in samples:
+            out_path = feature_path_for(sample, config)
+            if out_path in seen:
+                continue
+            seen.add(out_path)
+            if overwrite or not os.path.exists(out_path):
+                jobs.append((video_path_for(sample, config), out_path))
+
+    print(f"{len(seen)} videos in splits, {len(seen) - len(jobs)} already extracted, {len(jobs)} to do")
+
+    log_path = os.path.join(config.paths.features_dir, "extraction_log.json")
+    log = {}
+    if os.path.exists(log_path):
+        with open(log_path, 'r', encoding='utf-8') as f:
+            log = json.load(f)
+
+    def record(result):
+        # folder/file: the same file name can appear in several word folders
+        key = '/'.join(os.path.normpath(result['video']).split(os.sep)[-2:])
+        log[key] = result
+        if len(log) % 25 == 0:
+            _save_log(log, log_path)
+
+    if jobs:
+        if num_workers > 1:
+            import multiprocessing as mp_
+            with mp_.Pool(num_workers, initializer=_init_worker) as pool:
+                for result in tqdm(pool.imap_unordered(_process_one, jobs), total=len(jobs), desc="Extracting"):
+                    record(result)
+        else:
+            _init_worker()
+            for job in tqdm(jobs, desc="Extracting"):
+                record(_process_one(job))
+        _save_log(log, log_path)
+
+    skipped = {k: v.get('skip_reason') for k, v in log.items() if v.get('skipped')}
+    if skipped:
+        print(f"Skipped {len(skipped)} videos:")
+        for name, reason in list(skipped.items())[:20]:
+            print(f"  {name}: {reason}")
+
+    stats = {}
     for split_name, samples in splits.items():
-        print(f"\nProcessing {split_name} split ({len(samples)} samples)...")
-        
-        # Create output directory
-        split_features_dir = os.path.join(config.paths.features_dir, split_name)
-        os.makedirs(split_features_dir, exist_ok=True)
-        
-        # Process each sample
-        for sample in tqdm(samples, desc=f"Processing {split_name}"):
-            video_path = sample['video_path']
-            
-            # Generate feature filename
-            video_id = os.path.splitext(sample['video_filename'])[0]
-            folder_name = sample['folder_name'].replace('/', '_').replace('\\', '_')
-            feature_filename = f"{folder_name}_{video_id}.npy"
-            feature_path = os.path.join(split_features_dir, feature_filename)
-            
-            try:
-                # Preprocess video (augment only training data)
-                augment = (split_name == 'train' and config.preprocessing.augment_training)
-                features, metadata = preprocess_video(
-                    video_path, config, extractor, normalizer,
-                    augmenter if augment else None, augment
-                )
-                
-                if metadata.get('skipped', False):
-                    stats[split_name]['skipped'] += 1
-                    continue
-                
-                # Save features
-                if save_features:
-                    np.save(feature_path, features)
-                
-                # Update sample with feature path
-                sample['feature_path'] = feature_path
-                sample['num_frames'] = len(features)
-                
-                stats[split_name]['processed'] += 1
-                stats[split_name]['total_frames'] += len(features)
-                
-            except Exception as e:
-                print(f"\nError processing {video_path}: {str(e)}")
-                stats[split_name]['skipped'] += 1
-    
-    # Save updated splits with feature paths
-    if save_features:
-        for split_name, samples in splits.items():
-            split_path = os.path.join(config.paths.splits_dir, f"{split_name}_processed.json")
-            with open(split_path, 'w', encoding='utf-8') as f:
-                json.dump(samples, f, indent=2, ensure_ascii=False)
-    
-    # Print statistics
-    print("\n" + "=" * 50)
-    print("Preprocessing Statistics:")
-    print("=" * 50)
-    for split_name, split_stats in stats.items():
-        print(f"{split_name:>8}: processed={split_stats['processed']}, "
-              f"skipped={split_stats['skipped']}, "
-              f"total_frames={split_stats['total_frames']}")
-    print("=" * 50)
-    
+        stats[split_name] = sum(os.path.exists(feature_path_for(s, config)) for s in samples)
+        print(f"{split_name:>8}: {stats[split_name]}/{len(samples)} videos have features")
     return stats
 
 
-if __name__ == "__main__":
-    from data.split_dataset import load_splits, create_dataset_split, save_splits
-    
-    config = get_config()
-    
-    print("ISL-CSLTR Data Preprocessing Pipeline")
-    print("=" * 50)
-    
-    # Load or create splits
-    try:
-        splits = load_splits(config)
-        print("Loaded existing dataset splits.")
-    except FileNotFoundError:
-        print("Creating new dataset splits...")
-        splits = create_dataset_split(config)
-        save_splits(splits, config)
-    
-    # Preprocess dataset
-    print("\nStarting preprocessing...")
-    stats = preprocess_dataset(config, splits, save_features=True)
-    
-    print("\nPreprocessing completed!")
+def _save_log(log, path):
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(log, f, indent=1, default=str)

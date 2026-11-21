@@ -10,16 +10,20 @@ Videos for 114 sentences/
 *.avi
 *.mov
 *.MP4
+*.MOV
 
 # MediaPipe outputs / features
 *.npy
 *.npz
 
-# Checkpoints
+# Checkpoints and generated outputs
 checkpoints/
-models/
+outputs/
+mediapipe_models/
 *.pt
 *.pth
+*.onnx
+*.task
 
 # Python cache
 __pycache__/

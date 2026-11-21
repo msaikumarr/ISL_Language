@@ -1,0 +1,224 @@
+% Draft paper. Items marked \todo{...} are placeholders that still need your input or data.
+% Figure: download outputs/include50/report/confusion_matrix.pdf from Drive into paper/figures/.
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{hyperref}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\title{Video-to-Sentence Translation for Indian Sign Language\\from Pose and Hand Landmarks and a Language Model}
+\author{\todo{Authors and affiliations}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present a pipeline that turns a video of continuous Indian Sign Language (ISL) signing into an English sentence.
+Body and hand landmarks are extracted with MediaPipe, the video is split into individual signs at the short rests
+between them, each sign is classified by a compact temporal model, and a language model turns the recognised
+word sequence into a fluent sentence. On the 50-word INCLUDE-50 subset our classifier reaches
+$95.6 \pm 1.1\%$ top-1 accuracy over three seeds ($98.4\%$ in the single run used for the sentence experiments) with about one million parameters.
+An ablation shows that temporal modelling is essential ($85.5\%$ without it) while the five sequence models we compare are
+statistically indistinguishable. On 300 synthetic continuous sentences built from held-out test clips, automatic splitting
+reaches a word error rate of $2.9\%$. Against human-written references, a 1.5B-parameter language model raises BLEU-4 from
+$3.9$ (word concatenation) to $55.2$. We discuss the limits of this evaluation, in particular that it uses synthetic
+sentences from a single dataset, and identify real continuous signing as the main open test.
+\end{abstract}
+
+\section{Introduction}
+Sign language is the primary language of many deaf people, and automatic translation could ease everyday communication.
+Indian Sign Language (ISL) has far fewer public resources than American or German sign languages, and most
+available ISL data consists of isolated signs rather than continuous, sentence-level video.
+
+We study how far a lightweight pipeline can go with isolated-sign data only. Instead of training an end-to-end
+video-to-text model, which needs sentence-level parallel data that ISL lacks, we combine (i) a classifier trained on isolated
+signs, (ii) a rule-based splitter that cuts a continuous video at the rests between signs, and (iii) a pretrained language
+model that produces a grammatical English sentence from the recognised words. Our contributions are:
+\begin{itemize}
+  \item A complete, open pipeline from video to English sentence for ISL, running on landmarks rather than raw pixels.
+  \item A controlled ablation of the sign classifier over six variants and three seeds, showing which components matter at this data scale.
+  \item An evaluation protocol for continuous recognition and sentence generation built from isolated test clips, with
+        word error rate, BLEU, ROUGE-L, and a separate measurement of the cost of automatic splitting and of recognition errors.
+\end{itemize}
+
+\section{Related Work}
+\textbf{Sign language recognition and translation.} Camg\"oz et al.\ \cite{camgoz2018} introduced neural sign language
+translation on continuous German Sign Language with sentence-level supervision. For Indian Sign Language,
+the INCLUDE dataset \cite{include2020} provides a large collection of isolated signs and an official 50-word subset.
+\todo{Add 3--5 more related works: INCLUDE baseline results, ISL recognition papers, pose-based SLR, gloss-free translation.}
+
+\textbf{Landmark-based recognition.} MediaPipe \cite{mediapipe2019} gives real-time body and hand landmarks from ordinary video,
+which removes appearance and background from the input and makes small models practical.
+
+\textbf{Temporal models.} Temporal convolutional networks \cite{bai2018} and recurrent networks such as the GRU \cite{cho2014}
+are standard sequence encoders. We compare both families, and their combination, on landmark sequences.
+
+\section{Dataset}
+We use INCLUDE-50, the official 50-word subset of INCLUDE \cite{include2020}: 943 videos, split officially into 675 training,
+77 validation and 191 test clips. Two of the 50 words have no clip in the test split. \todo{State the number of signers and whether they overlap between splits; we have not verified this.}
+Videos are downsampled to 15 frames per second.
+
+\section{Method}
+\subsection{Landmark features}
+For every frame, MediaPipe provides upper-body pose and both hands. Coordinates are centred on the shoulders and
+scaled by shoulder width, which makes them independent of the signer's position and distance from the camera.
+Each frame has 144 base coordinates. We add hand-shape features, velocities and accelerations,
+for 432 features per frame. When a hand is missed, a retry on a crop around the expected hand position recovers
+many detections. \todo{Report the percentage of frames with a detected hand (printed by the notebook's landmark check cell).}
+
+\subsection{Sign classifier}
+The proposed classifier is a temporal convolutional network (TCN) \cite{bai2018} with four residual blocks (kernel size 3, dilations 1, 2, 4, 8, hidden size 128),
+followed by a two-layer bidirectional GRU \cite{cho2014} (hidden size 128) and attention pooling over time, then a linear layer over the 50 words.
+Attention pooling lets the model weight the frames in which the sign happens over the frames in which the hands rest.
+The model has 1.01M parameters (4.0\,MB in fp32).
+
+\textbf{Training.} We use AdamW \cite{adamw2019} (learning rate $10^{-3}$, weight decay $10^{-3}$), cosine decay with 5 warm-up epochs,
+batch size 16, label smoothing 0.1, dropout 0.4, and mixed precision. Training stops when validation top-1 does not improve for 25 epochs (maximum 100).
+The checkpoint with the best validation accuracy is evaluated once on the test split.
+Augmentations: horizontal mirroring, temporal scaling, spatial transforms, coordinate noise, landmark dropout and time masking.
+
+\subsection{Splitting a video into signs}
+Signers lower both hands briefly between signs. A frame is a rest if both wrists are below the rest height (1.2 shoulder widths below the shoulder line)
+and nearly still, or if both wrists are fully lowered (below 1.5 shoulder widths) regardless of speed. Height is the main cue because many signs hold the hands still for a moment, and a
+speed-only detector would cut them in two. Stretches of non-rest frames of at least 4 frames become signs. Rests shorter than 2 frames
+do not split a sign. The thresholds were set from the observed statistics of INCLUDE clips (clips rest at about 1.6 shoulder widths and sign between 0 and 0.9).
+
+\subsection{Language model}
+The recognised words are passed to a language model with a system prompt that explains ISL grammar (no articles, no copula, often verb-final),
+seven worked examples, and the rule that every sign must appear in the sentence. Signs recognised with confidence below 0.6 are given together with the runner-up word, and
+the model picks one. If a sign is missing from the output, the model is asked once more. We use Qwen2.5-1.5B-Instruct \cite{qwen2024} with greedy decoding.
+\todo{If Claude results are added (evaluate\_english.py --claude), describe that backend here.}
+
+\section{Experiments}
+\subsection{Isolated sign classification}
+Table~\ref{tab:ablation} compares six classifiers, each trained with three random seeds on the same split.
+The no-attention variant replaces attention pooling with mean pooling; the no-TCN variant projects frames linearly before the GRU;
+the no-GRU variant uses the TCN directly with attention pooling; the BiGRU baseline uses a plain recurrent encoder; and the MLP baseline averages the projected frames over time.
+
+\begin{table}[h]
+\centering
+\caption{Test results of six classifier variants on INCLUDE-50 (191 test clips), mean $\pm$ std over three seeds. The five sequence models are within one standard deviation of each other.}
+\label{tab:ablation}
+\begin{tabular}{lrccc}
+\hline
+Model & Params & Top-1 (\%) & Top-5 (\%) & Macro-F1 (\%) \\
+\hline
+TCN + BiGRU + attention (proposed) & 1009K & 95.64 $\pm$ 1.08 & 100.00 & 95.44 $\pm$ 1.88 \\
+TCN + BiGRU + mean pooling & 1009K & 95.46 $\pm$ 1.31 & 100.00 & 95.72 $\pm$ 1.04 \\
+BiGRU + attention (no TCN) & 613K & 95.81 $\pm$ 1.96 & 100.00 & 95.74 $\pm$ 1.76 \\
+TCN + attention (no BiGRU) & 508K & 97.03 $\pm$ 0.89 & 100.00 & 96.31 $\pm$ 1.48 \\
+BiGRU baseline & 613K & 95.99 $\pm$ 1.08 & 99.65 $\pm$ 0.25 & 95.69 $\pm$ 0.96 \\
+Mean-pool MLP baseline & 112K & 85.51 $\pm$ 1.62 & 99.65 $\pm$ 0.49 & 82.08 $\pm$ 2.14 \\
+\hline
+\end{tabular}
+\end{table}
+
+Temporal modelling matters: removing it costs about 10 points. Among the sequence models, differences are at most 1.6 points,
+which is smaller than the seed-to-seed spread, and on a test set of 191 clips a single clip is worth 0.5 points.
+We therefore do not claim that any of them is better; in particular, the TCN without the BiGRU reaches the same accuracy with half the parameters.
+We keep the full model as our system, because it was fixed before the ablation, and note the lighter model as an alternative.
+The reported single-run model reaches 98.4\% top-1 (95\% bootstrap confidence interval 96.3--100\%), 100\% top-5, and 98.2\% macro-F1;
+the three-seed mean above is the more representative figure.
+Inference takes 4.3\,ms per clip on a GPU. The only three test errors of that run are Dog$\rightarrow$Store or Shop,
+Summer$\rightarrow$Court and happy$\rightarrow$T-Shirt (Figure~\ref{fig:cm}).
+
+\begin{figure}[h]
+\centering
+% \includegraphics[width=0.8\linewidth]{figures/confusion_matrix.pdf}
+\todo{Insert figures/confusion\_matrix.pdf (from Drive: outputs/include50/report/).}
+\caption{Row-normalised confusion matrix of the proposed classifier on the INCLUDE-50 test split.}
+\label{fig:cm}
+\end{figure}
+
+\subsection{Continuous recognition on synthetic sentences}
+INCLUDE has no continuous sentences, so we build them: 300 sentences of 2--5 randomly chosen held-out test clips are joined directly one after another,
+so that the true words and boundaries are known. We report word error rate (WER), the share of sentences recognised exactly, and the share with the correct number of signs,
+for automatic splitting and for oracle splitting with the true boundaries (Table~\ref{tab:seq}).
+
+\begin{table}[h]
+\centering
+\caption{Continuous recognition on 300 synthetic sentences of 2--5 signs, joined without pauses (single run of the proposed model).}
+\label{tab:seq}
+\begin{tabular}{lcccccc}
+\hline
+Splitting & WER (\%) & ROUGE-L & BLEU-4 & Exact (\%) & Sign count correct (\%) \\
+\hline
+Automatic & 2.9 & 0.972 & 0.921 & 89.7 & 99.7 \\
+Oracle & 1.2 & 0.989 & 0.964 & 95.7 & 100 \\
+\hline
+\end{tabular}
+\end{table}
+
+Automatic splitting costs 1.7 points of word accuracy compared with the true boundaries, and found the right number of signs in 99.7\% of sentences.
+Most remaining errors are classification confusions that also occur with oracle splitting (for example Dog$\rightarrow$Store or Shop and Summer$\rightarrow$Court).
+BLEU and ROUGE-L here are computed on the word sequence, and are not a measure of English translation quality.
+
+\subsection{English sentence generation}
+We wrote 39 gloss sequences over the INCLUDE-50 vocabulary with two English reference sentences each. \todo{Have the references checked by an ISL-fluent annotator, and state who wrote them.}
+For each, real test clips of its words are joined into one continuous video and passed through the full pipeline. We compare plain word concatenation with the language model,
+on the recognised signs and, as an upper bound, on the true signs. Scores are sacreBLEU \cite{post2018} and ROUGE-L \cite{lin2004} (maximum over references),
+and \emph{sign coverage}, the share of true signs that appear in the sentence. Values are mean $\pm$ std over five random clip draws.
+
+\begin{table}[h]
+\centering
+\caption{English sentence quality against human references (39 sentences, five clip draws).}
+\label{tab:english}
+\begin{tabular}{llccc}
+\hline
+Sentence generator & Input signs & BLEU-4 & ROUGE-L & Sign cov. (\%) \\
+\hline
+Word concatenation & recognised & 3.9 $\pm$ 0.0 & 57.1 $\pm$ 0.6 & 96.8 $\pm$ 0.7 \\
+ & true glosses & 4.0 & 59.3 & 100.0 \\
+Qwen2.5-1.5B & recognised & 55.2 $\pm$ 1.5 & 78.9 $\pm$ 1.0 & 94.1 $\pm$ 1.0 \\
+ & true glosses & 62.4 & 83.2 & 97.3 \\
+\hline
+\end{tabular}
+\end{table}
+
+The language model raises BLEU-4 from 3.9 to 55.2, because ISL glosses lack the articles and verbs that English requires.
+Recognition errors cost about 7 BLEU points (62.4 with true signs against 55.2 with recognised signs). The model leaves out a sign in roughly 3--6\% of cases (coverage 94.1--97.3\%).
+\todo{Optionally add a Claude row and METEOR/BERTScore with evaluate\_english.py --claude --meteor --bertscore.}
+
+\subsection{Real continuous signing}
+\todo{Results of evaluate\_real\_videos.py on real videos (number of videos and signers, WER, exact match, BLEU/ROUGE-L, failure cases). Until this is added, the paper should not claim performance on real signing.}
+
+\section{Facial emotion and fusion}
+In addition to the sentence, the system estimates the signer's facial emotion over time with a ResNet18 \cite{he2016} trained on FER2013 \cite{goodfellow2013} and FER+ \cite{barsoum2016}.
+The best model (FER+ with soft label weights) reaches 83.1\% accuracy and 74.8\% macro-F1 on the PrivateTest split. The emotion of the time span of each sign is attached to the sentence
+(for example, ``I am happy.'' said calmly). \todo{Fusion has only been checked qualitatively on a demo video. Either add a quantitative evaluation or describe this as a demonstration only.}
+
+\section{Limitations}
+\begin{itemize}
+  \item \textbf{Synthetic sentences.} Continuous results use joined clips from one dataset, with the same signers and recording conditions as the training data. They are likely to overestimate performance on real signing.
+  \item \textbf{Small test set.} The test split has 191 clips (3--7 per word), so differences of about one point are not meaningful. We have not verified whether signers overlap between the splits, so the results should not be read as signer-independent.
+  \item \textbf{Vocabulary.} Only 50 words are covered, so the sentences are short and simple. The reference sentences were written by the authors and are not validated ISL translations.
+  \item \textbf{Splitting.} Splitting depends on the signer pausing between signs, and its thresholds were set from INCLUDE clips.
+  \item \textbf{Language model.} It can leave out a sign, and may add words that were not signed. It does not model ISL grammar beyond the prompt.
+\end{itemize}
+
+\section{Conclusion}
+A landmark-based pipeline with a compact classifier, a rest-based splitter and a small language model turns continuous ISL into English sentences
+on the INCLUDE-50 vocabulary, with a word error rate of 2.9\% on synthetic sentences and a BLEU-4 of 55.2 against human references.
+The ablation shows that temporal modelling is the essential ingredient and that several architectures perform equally at this data scale.
+The key open question is performance on real, signer-independent continuous signing, which we leave for future work.
+
+\begin{thebibliography}{99}
+\bibitem{include2020} A.~Sridhar, R.~G.~Ganesan, P.~Kumar, M.~Khapra. INCLUDE: A Large Scale Dataset for Indian Sign Language Recognition. \emph{ACM Multimedia}, 2020.
+\bibitem{camgoz2018} N.~C.~Camg\"oz, S.~Hadfield, O.~Koller, H.~Ney, R.~Bowden. Neural Sign Language Translation. \emph{CVPR}, 2018.
+\bibitem{mediapipe2019} C.~Lugaresi et al. MediaPipe: A Framework for Building Perception Pipelines. arXiv:1906.08172, 2019.
+\bibitem{bai2018} S.~Bai, J.~Z.~Kolter, V.~Koltun. An Empirical Evaluation of Generic Convolutional and Recurrent Networks for Sequence Modeling. arXiv:1803.01271, 2018.
+\bibitem{cho2014} K.~Cho et al. Learning Phrase Representations using RNN Encoder--Decoder for Statistical Machine Translation. \emph{EMNLP}, 2014.
+\bibitem{adamw2019} I.~Loshchilov, F.~Hutter. Decoupled Weight Decay Regularization. \emph{ICLR}, 2019.
+\bibitem{qwen2024} Qwen Team. Qwen2.5 Technical Report. arXiv:2412.15115, 2024.
+\bibitem{post2018} M.~Post. A Call for Clarity in Reporting BLEU Scores. \emph{WMT}, 2018.
+\bibitem{lin2004} C.-Y.~Lin. ROUGE: A Package for Automatic Evaluation of Summaries. \emph{Text Summarization Branches Out}, 2004.
+\bibitem{he2016} K.~He, X.~Zhang, S.~Ren, J.~Sun. Deep Residual Learning for Image Recognition. \emph{CVPR}, 2016.
+\bibitem{goodfellow2013} I.~J.~Goodfellow et al. Challenges in Representation Learning: A Report on Three Machine Learning Contests. \emph{ICONIP}, 2013.
+\bibitem{barsoum2016} E.~Barsoum, C.~Zhang, C.~C.~Ferrer, Z.~Zhang. Training Deep Networks for Facial Expression Recognition with Crowd-Sourced Label Distribution. \emph{ICMI}, 2016.
+\end{thebibliography}
+\end{document}

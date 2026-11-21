@@ -1,0 +1,35 @@
+{
+ "test_clips": 191,
+ "words": 50,
+ "words_without_test_clips": 2,
+ "top1": 0.9842932224273682,
+ "top1_95ci_bootstrap": [
+  0.9633507853403142,
+  1.0
+ ],
+ "top5": 1.0,
+ "macro_precision": 0.9854166666666666,
+ "macro_recall": 0.9831349206349206,
+ "macro_f1": 0.9817969067969067,
+ "params": 1009415,
+ "size_mb_fp32": 4.03766,
+ "latency_ms_per_clip_median": 4.2787800000496645,
+ "device": "cuda",
+ "most_confused": [
+  [
+   "Dog",
+   "Store or Shop",
+   1
+  ],
+  [
+   "Summer",
+   "Court",
+   1
+  ],
+  [
+   "happy",
+   "T-Shirt",
+   1
+  ]
+ ]
+}

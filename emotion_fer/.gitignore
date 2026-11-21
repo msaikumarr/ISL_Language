@@ -1,0 +1,5 @@
+data/fer2013.csv
+data/fer2013_pixels.npz
+checkpoints/
+__pycache__/
+*_emotion.jpg

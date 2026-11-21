@@ -4,6 +4,7 @@ Utility functions for training: logging, checkpointing, schedulers.
 
 import os
 import json
+import math
 import time
 import torch
 import torch.nn as nn
@@ -91,7 +92,7 @@ class EarlyStopping:
             if self.verbose:
                 print(f"EarlyStopping: {self.counter}/{self.patience}")
             
-            if self.counter >= self.patience:
+            if self.counter > self.patience:
                 self.early_stop = True
         
         return self.early_stop
@@ -125,8 +126,8 @@ class WarmupScheduler(_LRScheduler):
         else:
             # Cosine annealing after warmup
             progress = (self.last_epoch - self.warmup_epochs) / (self.total_epochs - self.warmup_epochs)
-            factor = 0.5 * (1 + torch.cos(torch.tensor(progress * 3.14159)))
-            return [max(self.min_lr, base_lr * factor.item()) for base_lr in self.base_lrs]
+            factor = 0.5 * (1 + math.cos(math.pi * min(1.0, progress)))
+            return [max(self.min_lr, base_lr * factor) for base_lr in self.base_lrs]
 
 
 def save_checkpoint(
@@ -161,8 +162,7 @@ def save_checkpoint(
         'optimizer_state_dict': optimizer.state_dict(),
         'metrics': metrics,
         'config': {
-            'stage1': config.stage1.__dict__ if hasattr(config, 'stage1') else None,
-            'stage2': config.stage2.__dict__ if hasattr(config, 'stage2') else None,
+            'model': config.model.__dict__,
         }
     }
     
@@ -260,9 +260,10 @@ class TrainingLogger:
         val_loss: float,
         train_metrics: Dict[str, float],
         val_metrics: Dict[str, float],
-        learning_rate: float
+        learning_rate: float,
+        verbose: bool = True
     ):
-        """Log metrics for one epoch."""
+        """Log metrics for one epoch (and print them unless verbose=False)."""
         epoch_time = time.time() - self.start_time
         
         self.history['train_loss'].append(train_loss)
@@ -274,8 +275,9 @@ class TrainingLogger:
         
         # Save to file
         self.save()
-        
-        # Print summary
+
+        if not verbose:
+            return
         print(f"\nEpoch {epoch} Summary:")
         print(f"  Train Loss: {train_loss:.4f}, Val Loss: {val_loss:.4f}")
         print(f"  Train Metrics: {train_metrics}")
@@ -308,7 +310,7 @@ def get_optimizer(model: nn.Module, config) -> Optimizer:
     
     Args:
         model: Model to optimize
-        config: Training configuration (Stage1Config or Stage2Config)
+        config: Training configuration (ModelConfig)
         
     Returns:
         Optimizer instance
@@ -339,9 +341,9 @@ def get_scheduler(
     warmup_epochs = getattr(config, 'warmup_epochs', 5)
     
     if config.lr_scheduler == 'cosine':
-        base_scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-            optimizer, T_max=num_epochs - warmup_epochs
-        )
+        # WarmupScheduler does the cosine decay itself after warmup. (A separate
+        # CosineAnnealingLR would never be stepped, so the LR would never decay.)
+        base_scheduler = None
     elif config.lr_scheduler == 'step':
         base_scheduler = torch.optim.lr_scheduler.StepLR(
             optimizer, step_size=30, gamma=0.1

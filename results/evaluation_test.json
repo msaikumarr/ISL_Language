@@ -1,0 +1,75 @@
+{
+ "subset": 50,
+ "test": {
+  "loss": 0.8015742301940918,
+  "top1": 0.9842932224273682,
+  "top5": 1.0
+ },
+ "per_word_accuracy": {
+  "Bank": 1.0,
+  "Bird": 1.0,
+  "Black": 1.0,
+  "Boy": 1.0,
+  "Brother": 1.0,
+  "Car": 1.0,
+  "Cell phone": 1.0,
+  "Court": 1.0,
+  "Cow": 1.0,
+  "Death": 1.0,
+  "Dog": 0.857,
+  "Election": 1.0,
+  "Fall": 1.0,
+  "Fan": 1.0,
+  "Father": 1.0,
+  "Girl": 1.0,
+  "Good Morning": 1.0,
+  "Hat": 1.0,
+  "Hello": 1.0,
+  "I": 1.0,
+  "Monday": 1.0,
+  "Paint": 1.0,
+  "Pen": 1.0,
+  "Priest": 1.0,
+  "Red": 1.0,
+  "Shoes": 1.0,
+  "Store or Shop": 1.0,
+  "Summer": 0.667,
+  "T-Shirt": 1.0,
+  "Teacher": 1.0,
+  "Thank you": 1.0,
+  "Time": 1.0,
+  "White": 1.0,
+  "Window": 1.0,
+  "Year": 1.0,
+  "big large": 1.0,
+  "good": 1.0,
+  "happy": 0.667,
+  "hot": 1.0,
+  "it": 1.0,
+  "long": 1.0,
+  "loud": 1.0,
+  "new": 1.0,
+  "quiet": 1.0,
+  "short": 1.0,
+  "small little": 1.0,
+  "train ticket": 1.0,
+  "you (plural)": 1.0
+ },
+ "confusions": [
+  [
+   "Summer",
+   "Court",
+   1
+  ],
+  [
+   "happy",
+   "T-Shirt",
+   1
+  ],
+  [
+   "Dog",
+   "Store or Shop",
+   1
+  ]
+ ]
+}

@@ -1,0 +1,1399 @@
+{
+ "items_used": 37,
+ "items_total": 39,
+ "runs": 5,
+ "transition_frames": 0,
+ "recognised": {
+  "concat": {
+   "bleu4": [
+    3.928979810649431,
+    0.04455318600562686
+   ],
+   "bleu1": [
+    56.98148148148148,
+    0.4490024761557155
+   ],
+   "bleu2": [
+    17.015934959349597,
+    0.6699426943370241
+   ],
+   "bleu3": [
+    1.1575052854122623,
+    0.010570824524312883
+   ],
+   "rouge_l": [
+    57.111891111891126,
+    0.6325249600997987
+   ],
+   "coverage": [
+    96.75675675675676,
+    0.7207207207207316
+   ],
+   "wer": [
+    3.1683168316831685,
+    0.7409222548067211
+   ]
+  },
+  "local": {
+   "bleu4": [
+    55.19537677614337,
+    1.4697892204483582
+   ],
+   "bleu1": [
+    81.97396726484769,
+    0.4843816862158259
+   ],
+   "bleu2": [
+    61.593440335780635,
+    1.3311297234141892
+   ],
+   "bleu3": [
+    47.390626918980516,
+    1.7101539178748872
+   ],
+   "rouge_l": [
+    78.85012461483049,
+    1.0392354521657876
+   ],
+   "coverage": [
+    94.05405405405405,
+    0.9618989416244418
+   ],
+   "wer": [
+    3.1683168316831685,
+    0.7409222548067211
+   ]
+  }
+ },
+ "true_glosses": {
+  "concat": {
+   "bleu4": 4.008175933939205,
+   "bleu1": 58.75,
+   "bleu2": 17.88617886178862,
+   "bleu3": 1.1627906976744187,
+   "rouge_l": 59.30189930189931,
+   "coverage": 100.0
+  },
+  "local": {
+   "bleu4": 62.37012170641525,
+   "bleu1": 86.72199170124482,
+   "bleu2": 68.62745098039215,
+   "bleu3": 55.08982035928144,
+   "rouge_l": 83.21808071808073,
+   "coverage": 97.2972972972973
+  }
+ },
+ "true_gloss_outputs": {
+  "concat": [
+   "I happy.",
+   "Good Morning Teacher.",
+   "Father Car new.",
+   "Girl Hat Red.",
+   "Boy Dog big large.",
+   "It hot.",
+   "Summer hot.",
+   "Brother Cell phone new.",
+   "Teacher Pen Thank you.",
+   "Hello you (plural).",
+   "Priest Bank Monday.",
+   "Black Dog quiet.",
+   "White Cow big large.",
+   "T-Shirt Red new.",
+   "Shoes new good.",
+   "Father Store or Shop Monday.",
+   "Bird small little happy.",
+   "Car loud.",
+   "Fan quiet.",
+   "Election Year.",
+   "Fall Time good.",
+   "Time short.",
+   "Pen Black Teacher.",
+   "Girl Cell phone small little.",
+   "Train ticket I new.",
+   "Boy T-Shirt White.",
+   "Cow Dog loud.",
+   "Window White big large.",
+   "Brother Election happy.",
+   "Good Morning Father Thank you.",
+   "You (plural) Hat new.",
+   "Monday Court.",
+   "Summer Year hot.",
+   "Store or Shop Shoes new.",
+   "Bird Window Black.",
+   "I Dog good.",
+   "Girl Boy happy."
+  ],
+  "local": [
+   "I am happy.",
+   "Good morning, teacher.",
+   "Father has a new car.",
+   "The girl wears a red hat.",
+   "The boy has a big, long dog.",
+   "It is hot.",
+   "Summer is hot.",
+   "My brother has a new cell phone.",
+   "Thank you for the pen.",
+   "Hello, you all!",
+   "The priest works at the bank on Mondays.",
+   "The black dog is quiet.",
+   "Your white cow is big.",
+   "I have a new red T-shirt.",
+   "These are new shoes. They're good.",
+   "Father goes to the store on Mondays.",
+   "The bird is small and happy.",
+   "The car is loud.",
+   "The fan is quiet.",
+   "The election is this year.",
+   "Fall is a good time.",
+   "Time is short.",
+   "The teacher uses a black pen.",
+   "The girl has a small cell phone.",
+   "I have a new train ticket.",
+   "The boy wears a white t-shirt.",
+   "The cow is loud.",
+   "The white window is big.",
+   "My brother is happy about the election.",
+   "Good morning, father, thank you.",
+   "You all have new hats.",
+   "Monday is court day.",
+   "Summer is a very hot year.",
+   "There's a new store where I can buy shoes.",
+   "There is a black bird on the window.",
+   "I have a good dog.",
+   "The girl and boy are happy."
+  ]
+ },
+ "language_model_fallbacks": {
+  "local": 0
+ },
+ "examples_run0": [
+  {
+   "system": "concat",
+   "outputs": [
+    {
+     "glosses": [
+      "I",
+      "happy"
+     ],
+     "recognised": [
+      "I",
+      "happy"
+     ],
+     "output": "I happy.",
+     "refs": [
+      "I am happy.",
+      "I'm happy."
+     ]
+    },
+    {
+     "glosses": [
+      "Good Morning",
+      "Teacher"
+     ],
+     "recognised": [
+      "Good Morning",
+      "Teacher"
+     ],
+     "output": "Good Morning Teacher.",
+     "refs": [
+      "Good morning, teacher.",
+      "Good morning to the teacher."
+     ]
+    },
+    {
+     "glosses": [
+      "Father",
+      "Car",
+      "new"
+     ],
+     "recognised": [
+      "Father",
+      "Car",
+      "new"
+     ],
+     "output": "Father Car new.",
+     "refs": [
+      "Father has a new car.",
+      "My father has a new car."
+     ]
+    },
+    {
+     "glosses": [
+      "Girl",
+      "Hat",
+      "Red"
+     ],
+     "recognised": [
+      "Girl",
+      "Hat",
+      "Red"
+     ],
+     "output": "Girl Hat Red.",
+     "refs": [
+      "The girl has a red hat.",
+      "The girl's hat is red."
+     ]
+    },
+    {
+     "glosses": [
+      "Boy",
+      "Dog",
+      "big large"
+     ],
+     "recognised": [
+      "Boy",
+      "Dog",
+      "big large"
+     ],
+     "output": "Boy Dog big large.",
+     "refs": [
+      "The boy has a big dog.",
+      "The boy's dog is big."
+     ]
+    },
+    {
+     "glosses": [
+      "it",
+      "hot"
+     ],
+     "recognised": [
+      "it",
+      "hot"
+     ],
+     "output": "It hot.",
+     "refs": [
+      "It is hot.",
+      "It's hot."
+     ]
+    },
+    {
+     "glosses": [
+      "Summer",
+      "hot"
+     ],
+     "recognised": [
+      "Summer",
+      "hot"
+     ],
+     "output": "Summer hot.",
+     "refs": [
+      "Summer is hot.",
+      "It is hot in summer."
+     ]
+    },
+    {
+     "glosses": [
+      "Brother",
+      "Cell phone",
+      "new"
+     ],
+     "recognised": [
+      "Brother",
+      "Cell phone",
+      "new"
+     ],
+     "output": "Brother Cell phone new.",
+     "refs": [
+      "My brother has a new cell phone.",
+      "Brother has a new phone."
+     ]
+    },
+    {
+     "glosses": [
+      "Teacher",
+      "Pen",
+      "Thank you"
+     ],
+     "recognised": [
+      "Teacher",
+      "Pen",
+      "Thank you"
+     ],
+     "output": "Teacher Pen Thank you.",
+     "refs": [
+      "Thank you for the pen, teacher.",
+      "Teacher, thank you for the pen."
+     ]
+    },
+    {
+     "glosses": [
+      "Hello",
+      "you (plural)"
+     ],
+     "recognised": [
+      "Hello",
+      "you (plural)"
+     ],
+     "output": "Hello you (plural).",
+     "refs": [
+      "Hello, everyone.",
+      "Hello to all of you."
+     ]
+    },
+    {
+     "glosses": [
+      "Priest",
+      "Bank",
+      "Monday"
+     ],
+     "recognised": [
+      "Priest",
+      "Bank",
+      "Monday"
+     ],
+     "output": "Priest Bank Monday.",
+     "refs": [
+      "The priest goes to the bank on Monday.",
+      "On Monday the priest is at the bank."
+     ]
+    },
+    {
+     "glosses": [
+      "Black",
+      "Dog",
+      "quiet"
+     ],
+     "recognised": [
+      "Black",
+      "Dog",
+      "quiet"
+     ],
+     "output": "Black Dog quiet.",
+     "refs": [
+      "The black dog is quiet.",
+      "The black dog is calm and quiet."
+     ]
+    },
+    {
+     "glosses": [
+      "White",
+      "Cow",
+      "big large"
+     ],
+     "recognised": [
+      "White",
+      "Cow",
+      "big large"
+     ],
+     "output": "White Cow big large.",
+     "refs": [
+      "The white cow is big.",
+      "The big cow is white."
+     ]
+    },
+    {
+     "glosses": [
+      "T-Shirt",
+      "Red",
+      "new"
+     ],
+     "recognised": [
+      "T-Shirt",
+      "Red",
+      "new"
+     ],
+     "output": "T-Shirt Red new.",
+     "refs": [
+      "The red T-shirt is new.",
+      "The new T-shirt is red."
+     ]
+    },
+    {
+     "glosses": [
+      "Shoes",
+      "new",
+      "good"
+     ],
+     "recognised": [
+      "Shoes",
+      "new",
+      "good"
+     ],
+     "output": "Shoes new good.",
+     "refs": [
+      "The new shoes are good.",
+      "The shoes are new and good."
+     ]
+    },
+    {
+     "glosses": [
+      "Father",
+      "Store or Shop",
+      "Monday"
+     ],
+     "recognised": [
+      "Father",
+      "Store or Shop",
+      "Monday"
+     ],
+     "output": "Father Store or Shop Monday.",
+     "refs": [
+      "Father goes to the store on Monday.",
+      "On Monday, Father is at the shop."
+     ]
+    },
+    {
+     "glosses": [
+      "Bird",
+      "small little",
+      "happy"
+     ],
+     "recognised": [
+      "Bird",
+      "small little",
+      "T-Shirt"
+     ],
+     "output": "Bird small little T-Shirt.",
+     "refs": [
+      "The small bird is happy.",
+      "The little bird is happy."
+     ]
+    },
+    {
+     "glosses": [
+      "Car",
+      "loud"
+     ],
+     "recognised": [
+      "Car",
+      "loud"
+     ],
+     "output": "Car loud.",
+     "refs": [
+      "The car is loud.",
+      "The car is noisy."
+     ]
+    },
+    {
+     "glosses": [
+      "Fan",
+      "quiet"
+     ],
+     "recognised": [
+      "Fan",
+      "quiet"
+     ],
+     "output": "Fan quiet.",
+     "refs": [
+      "The fan is quiet.",
+      "The fan is not loud."
+     ]
+    },
+    {
+     "glosses": [
+      "Election",
+      "Year"
+     ],
+     "recognised": [
+      "Election",
+      "Year"
+     ],
+     "output": "Election Year.",
+     "refs": [
+      "The election is this year.",
+      "There is an election this year."
+     ]
+    },
+    {
+     "glosses": [
+      "Fall",
+      "Time",
+      "good"
+     ],
+     "recognised": [
+      "Fall",
+      "Time",
+      "good"
+     ],
+     "output": "Fall Time good.",
+     "refs": [
+      "Fall is a good time.",
+      "Autumn is a good time of year."
+     ]
+    },
+    {
+     "glosses": [
+      "Time",
+      "short"
+     ],
+     "recognised": [
+      "Time",
+      "short"
+     ],
+     "output": "Time short.",
+     "refs": [
+      "The time is short.",
+      "There is little time."
+     ]
+    },
+    {
+     "glosses": [
+      "Pen",
+      "Black",
+      "Teacher"
+     ],
+     "recognised": [
+      "Pen",
+      "Black",
+      "Teacher"
+     ],
+     "output": "Pen Black Teacher.",
+     "refs": [
+      "The teacher has a black pen.",
+      "The teacher's pen is black."
+     ]
+    },
+    {
+     "glosses": [
+      "Girl",
+      "Cell phone",
+      "small little"
+     ],
+     "recognised": [
+      "Girl",
+      "Cell phone",
+      "small little"
+     ],
+     "output": "Girl Cell phone small little.",
+     "refs": [
+      "The girl has a small cell phone.",
+      "The girl's phone is little."
+     ]
+    },
+    {
+     "glosses": [
+      "train ticket",
+      "I",
+      "new"
+     ],
+     "recognised": [
+      "train ticket",
+      "I",
+      "new"
+     ],
+     "output": "Train ticket I new.",
+     "refs": [
+      "I have a new train ticket.",
+      "My train ticket is new."
+     ]
+    },
+    {
+     "glosses": [
+      "Boy",
+      "T-Shirt",
+      "White"
+     ],
+     "recognised": [
+      "Boy",
+      "T-Shirt",
+      "White"
+     ],
+     "output": "Boy T-Shirt White.",
+     "refs": [
+      "The boy has a white T-shirt.",
+      "The boy's T-shirt is white."
+     ]
+    },
+    {
+     "glosses": [
+      "Cow",
+      "Dog",
+      "loud"
+     ],
+     "recognised": [
+      "Cow",
+      "Dog",
+      "loud"
+     ],
+     "output": "Cow Dog loud.",
+     "refs": [
+      "The cow and the dog are loud.",
+      "The cow and dog are noisy."
+     ]
+    },
+    {
+     "glosses": [
+      "Window",
+      "White",
+      "big large"
+     ],
+     "recognised": [
+      "Window",
+      "White",
+      "big large"
+     ],
+     "output": "Window White big large.",
+     "refs": [
+      "The window is big and white.",
+      "The big window is white."
+     ]
+    },
+    {
+     "glosses": [
+      "Brother",
+      "Election",
+      "happy"
+     ],
+     "recognised": [
+      "Brother",
+      "Election",
+      "happy"
+     ],
+     "output": "Brother Election happy.",
+     "refs": [
+      "Brother is happy about the election.",
+      "My brother is happy with the election."
+     ]
+    },
+    {
+     "glosses": [
+      "Good Morning",
+      "Father",
+      "Thank you"
+     ],
+     "recognised": [
+      "Good Morning",
+      "Father",
+      "Thank you"
+     ],
+     "output": "Good Morning Father Thank you.",
+     "refs": [
+      "Good morning, Father. Thank you.",
+      "Good morning, father, and thank you."
+     ]
+    },
+    {
+     "glosses": [
+      "you (plural)",
+      "Hat",
+      "new"
+     ],
+     "recognised": [
+      "you (plural)",
+      "Hat",
+      "new"
+     ],
+     "output": "You (plural) Hat new.",
+     "refs": [
+      "Your hats are new.",
+      "You all have new hats."
+     ]
+    },
+    {
+     "glosses": [
+      "Monday",
+      "Court"
+     ],
+     "recognised": [
+      "Monday",
+      "Court"
+     ],
+     "output": "Monday Court.",
+     "refs": [
+      "The court is open on Monday.",
+      "There is court on Monday."
+     ]
+    },
+    {
+     "glosses": [
+      "Summer",
+      "Year",
+      "hot"
+     ],
+     "recognised": [
+      "Black",
+      "Year",
+      "hot"
+     ],
+     "output": "Black Year hot.",
+     "refs": [
+      "Summer this year is hot.",
+      "This year's summer is hot."
+     ]
+    },
+    {
+     "glosses": [
+      "Store or Shop",
+      "Shoes",
+      "new"
+     ],
+     "recognised": [
+      "Store or Shop",
+      "Shoes",
+      "new"
+     ],
+     "output": "Store or Shop Shoes new.",
+     "refs": [
+      "The store has new shoes.",
+      "The shop has new shoes."
+     ]
+    },
+    {
+     "glosses": [
+      "Bird",
+      "Window",
+      "Black"
+     ],
+     "recognised": [
+      "Bird",
+      "Window",
+      "Black"
+     ],
+     "output": "Bird Window Black.",
+     "refs": [
+      "A black bird is at the window.",
+      "The black bird is by the window."
+     ]
+    },
+    {
+     "glosses": [
+      "I",
+      "Dog",
+      "good"
+     ],
+     "recognised": [
+      "I",
+      "Dog",
+      "good"
+     ],
+     "output": "I Dog good.",
+     "refs": [
+      "I have a good dog.",
+      "My dog is good."
+     ]
+    },
+    {
+     "glosses": [
+      "Girl",
+      "Boy",
+      "happy"
+     ],
+     "recognised": [
+      "Girl",
+      "Boy",
+      "T-Shirt"
+     ],
+     "output": "Girl Boy T-Shirt.",
+     "refs": [
+      "The girl and the boy are happy.",
+      "The boy and girl are happy."
+     ]
+    }
+   ]
+  },
+  {
+   "system": "local",
+   "outputs": [
+    {
+     "glosses": [
+      "I",
+      "happy"
+     ],
+     "recognised": [
+      "I",
+      "happy"
+     ],
+     "output": "I am happy.",
+     "refs": [
+      "I am happy.",
+      "I'm happy."
+     ]
+    },
+    {
+     "glosses": [
+      "Good Morning",
+      "Teacher"
+     ],
+     "recognised": [
+      "Good Morning",
+      "Teacher"
+     ],
+     "output": "Good morning, teacher.",
+     "refs": [
+      "Good morning, teacher.",
+      "Good morning to the teacher."
+     ]
+    },
+    {
+     "glosses": [
+      "Father",
+      "Car",
+      "new"
+     ],
+     "recognised": [
+      "Father",
+      "Car",
+      "new"
+     ],
+     "output": "Father has a new car.",
+     "refs": [
+      "Father has a new car.",
+      "My father has a new car."
+     ]
+    },
+    {
+     "glosses": [
+      "Girl",
+      "Hat",
+      "Red"
+     ],
+     "recognised": [
+      "Girl",
+      "Hat",
+      "Red"
+     ],
+     "output": "The girl wears a red hat.",
+     "refs": [
+      "The girl has a red hat.",
+      "The girl's hat is red."
+     ]
+    },
+    {
+     "glosses": [
+      "Boy",
+      "Dog",
+      "big large"
+     ],
+     "recognised": [
+      "Boy",
+      "Dog",
+      "big large"
+     ],
+     "output": "The boy has a big, long dog.",
+     "refs": [
+      "The boy has a big dog.",
+      "The boy's dog is big."
+     ]
+    },
+    {
+     "glosses": [
+      "it",
+      "hot"
+     ],
+     "recognised": [
+      "it",
+      "hot"
+     ],
+     "output": "It is hot.",
+     "refs": [
+      "It is hot.",
+      "It's hot."
+     ]
+    },
+    {
+     "glosses": [
+      "Summer",
+      "hot"
+     ],
+     "recognised": [
+      "Summer",
+      "hot"
+     ],
+     "output": "Summer is hot.",
+     "refs": [
+      "Summer is hot.",
+      "It is hot in summer."
+     ]
+    },
+    {
+     "glosses": [
+      "Brother",
+      "Cell phone",
+      "new"
+     ],
+     "recognised": [
+      "Brother",
+      "Cell phone",
+      "new"
+     ],
+     "output": "My brother got a new black cell phone.",
+     "refs": [
+      "My brother has a new cell phone.",
+      "Brother has a new phone."
+     ]
+    },
+    {
+     "glosses": [
+      "Teacher",
+      "Pen",
+      "Thank you"
+     ],
+     "recognised": [
+      "Teacher",
+      "Pen",
+      "Thank you"
+     ],
+     "output": "Thank you for the pen.",
+     "refs": [
+      "Thank you for the pen, teacher.",
+      "Teacher, thank you for the pen."
+     ]
+    },
+    {
+     "glosses": [
+      "Hello",
+      "you (plural)"
+     ],
+     "recognised": [
+      "Hello",
+      "you (plural)"
+     ],
+     "output": "Hello, you all!",
+     "refs": [
+      "Hello, everyone.",
+      "Hello to all of you."
+     ]
+    },
+    {
+     "glosses": [
+      "Priest",
+      "Bank",
+      "Monday"
+     ],
+     "recognised": [
+      "Priest",
+      "Bank",
+      "Monday"
+     ],
+     "output": "The priest works at the bank on Mondays.",
+     "refs": [
+      "The priest goes to the bank on Monday.",
+      "On Monday the priest is at the bank."
+     ]
+    },
+    {
+     "glosses": [
+      "Black",
+      "Dog",
+      "quiet"
+     ],
+     "recognised": [
+      "Black",
+      "Dog",
+      "quiet"
+     ],
+     "output": "The black dog is quiet.",
+     "refs": [
+      "The black dog is quiet.",
+      "The black dog is calm and quiet."
+     ]
+    },
+    {
+     "glosses": [
+      "White",
+      "Cow",
+      "big large"
+     ],
+     "recognised": [
+      "White",
+      "Cow",
+      "big large"
+     ],
+     "output": "Your white cow is big.",
+     "refs": [
+      "The white cow is big.",
+      "The big cow is white."
+     ]
+    },
+    {
+     "glosses": [
+      "T-Shirt",
+      "Red",
+      "new"
+     ],
+     "recognised": [
+      "T-Shirt",
+      "Red",
+      "new"
+     ],
+     "output": "I have a new red T-shirt.",
+     "refs": [
+      "The red T-shirt is new.",
+      "The new T-shirt is red."
+     ]
+    },
+    {
+     "glosses": [
+      "Shoes",
+      "new",
+      "good"
+     ],
+     "recognised": [
+      "Shoes",
+      "new",
+      "good"
+     ],
+     "output": "These are new shoes. They're good.",
+     "refs": [
+      "The new shoes are good.",
+      "The shoes are new and good."
+     ]
+    },
+    {
+     "glosses": [
+      "Father",
+      "Store or Shop",
+      "Monday"
+     ],
+     "recognised": [
+      "Father",
+      "Store or Shop",
+      "Monday"
+     ],
+     "output": "Father goes to the store on Mondays.",
+     "refs": [
+      "Father goes to the store on Monday.",
+      "On Monday, Father is at the shop."
+     ]
+    },
+    {
+     "glosses": [
+      "Bird",
+      "small little",
+      "happy"
+     ],
+     "recognised": [
+      "Bird",
+      "small little",
+      "T-Shirt"
+     ],
+     "output": "The bird is small, and I'm happy wearing a T-shirt.",
+     "refs": [
+      "The small bird is happy.",
+      "The little bird is happy."
+     ]
+    },
+    {
+     "glosses": [
+      "Car",
+      "loud"
+     ],
+     "recognised": [
+      "Car",
+      "loud"
+     ],
+     "output": "The car is loud.",
+     "refs": [
+      "The car is loud.",
+      "The car is noisy."
+     ]
+    },
+    {
+     "glosses": [
+      "Fan",
+      "quiet"
+     ],
+     "recognised": [
+      "Fan",
+      "quiet"
+     ],
+     "output": "The fan is quiet.",
+     "refs": [
+      "The fan is quiet.",
+      "The fan is not loud."
+     ]
+    },
+    {
+     "glosses": [
+      "Election",
+      "Year"
+     ],
+     "recognised": [
+      "Election",
+      "Year"
+     ],
+     "output": "The election is this year.",
+     "refs": [
+      "The election is this year.",
+      "There is an election this year."
+     ]
+    },
+    {
+     "glosses": [
+      "Fall",
+      "Time",
+      "good"
+     ],
+     "recognised": [
+      "Fall",
+      "Time",
+      "good"
+     ],
+     "output": "Fall is a good time.",
+     "refs": [
+      "Fall is a good time.",
+      "Autumn is a good time of year."
+     ]
+    },
+    {
+     "glosses": [
+      "Time",
+      "short"
+     ],
+     "recognised": [
+      "Time",
+      "short"
+     ],
+     "output": "Time is short.",
+     "refs": [
+      "The time is short.",
+      "There is little time."
+     ]
+    },
+    {
+     "glosses": [
+      "Pen",
+      "Black",
+      "Teacher"
+     ],
+     "recognised": [
+      "Pen",
+      "Black",
+      "Teacher"
+     ],
+     "output": "The teacher uses a black pen.",
+     "refs": [
+      "The teacher has a black pen.",
+      "The teacher's pen is black."
+     ]
+    },
+    {
+     "glosses": [
+      "Girl",
+      "Cell phone",
+      "small little"
+     ],
+     "recognised": [
+      "Girl",
+      "Cell phone",
+      "small little"
+     ],
+     "output": "The girl has a small cell phone.",
+     "refs": [
+      "The girl has a small cell phone.",
+      "The girl's phone is little."
+     ]
+    },
+    {
+     "glosses": [
+      "train ticket",
+      "I",
+      "new"
+     ],
+     "recognised": [
+      "train ticket",
+      "I",
+      "new"
+     ],
+     "output": "I have a new train ticket.",
+     "refs": [
+      "I have a new train ticket.",
+      "My train ticket is new."
+     ]
+    },
+    {
+     "glosses": [
+      "Boy",
+      "T-Shirt",
+      "White"
+     ],
+     "recognised": [
+      "Boy",
+      "T-Shirt",
+      "White"
+     ],
+     "output": "The boy wears a white t-shirt.",
+     "refs": [
+      "The boy has a white T-shirt.",
+      "The boy's T-shirt is white."
+     ]
+    },
+    {
+     "glosses": [
+      "Cow",
+      "Dog",
+      "loud"
+     ],
+     "recognised": [
+      "Cow",
+      "Dog",
+      "loud"
+     ],
+     "output": "The cow is loud.",
+     "refs": [
+      "The cow and the dog are loud.",
+      "The cow and dog are noisy."
+     ]
+    },
+    {
+     "glosses": [
+      "Window",
+      "White",
+      "big large"
+     ],
+     "recognised": [
+      "Window",
+      "White",
+      "big large"
+     ],
+     "output": "The white window is big.",
+     "refs": [
+      "The window is big and white.",
+      "The big window is white."
+     ]
+    },
+    {
+     "glosses": [
+      "Brother",
+      "Election",
+      "happy"
+     ],
+     "recognised": [
+      "Brother",
+      "Election",
+      "happy"
+     ],
+     "output": "My brother is happy about the election.",
+     "refs": [
+      "Brother is happy about the election.",
+      "My brother is happy with the election."
+     ]
+    },
+    {
+     "glosses": [
+      "Good Morning",
+      "Father",
+      "Thank you"
+     ],
+     "recognised": [
+      "Good Morning",
+      "Father",
+      "Thank you"
+     ],
+     "output": "Good morning, father, thank you.",
+     "refs": [
+      "Good morning, Father. Thank you.",
+      "Good morning, father, and thank you."
+     ]
+    },
+    {
+     "glosses": [
+      "you (plural)",
+      "Hat",
+      "new"
+     ],
+     "recognised": [
+      "you (plural)",
+      "Hat",
+      "new"
+     ],
+     "output": "You all have new hats.",
+     "refs": [
+      "Your hats are new.",
+      "You all have new hats."
+     ]
+    },
+    {
+     "glosses": [
+      "Monday",
+      "Court"
+     ],
+     "recognised": [
+      "Monday",
+      "Court"
+     ],
+     "output": "Monday is court day.",
+     "refs": [
+      "The court is open on Monday.",
+      "There is court on Monday."
+     ]
+    },
+    {
+     "glosses": [
+      "Summer",
+      "Year",
+      "hot"
+     ],
+     "recognised": [
+      "Black",
+      "Year",
+      "hot"
+     ],
+     "output": "There's a black t-shirt for sale this year.",
+     "refs": [
+      "Summer this year is hot.",
+      "This year's summer is hot."
+     ]
+    },
+    {
+     "glosses": [
+      "Store or Shop",
+      "Shoes",
+      "new"
+     ],
+     "recognised": [
+      "Store or Shop",
+      "Shoes",
+      "new"
+     ],
+     "output": "There's a new store where I can buy shoes.",
+     "refs": [
+      "The store has new shoes.",
+      "The shop has new shoes."
+     ]
+    },
+    {
+     "glosses": [
+      "Bird",
+      "Window",
+      "Black"
+     ],
+     "recognised": [
+      "Bird",
+      "Window",
+      "Black"
+     ],
+     "output": "There is a black bird on the window.",
+     "refs": [
+      "A black bird is at the window.",
+      "The black bird is by the window."
+     ]
+    },
+    {
+     "glosses": [
+      "I",
+      "Dog",
+      "good"
+     ],
+     "recognised": [
+      "I",
+      "Dog",
+      "good"
+     ],
+     "output": "I have a good dog.",
+     "refs": [
+      "I have a good dog.",
+      "My dog is good."
+     ]
+    },
+    {
+     "glosses": [
+      "Girl",
+      "Boy",
+      "happy"
+     ],
+     "recognised": [
+      "Girl",
+      "Boy",
+      "T-Shirt"
+     ],
+     "output": "The girl is happy.",
+     "refs": [
+      "The girl and the boy are happy.",
+      "The boy and girl are happy."
+     ]
+    }
+   ]
+  }
+ ]
+}
