@@ -17,6 +17,9 @@ import shutil
 import argparse
 import subprocess
 import tempfile
+import threading
+import time
+import math
 from html import escape
 from datetime import datetime
 
@@ -92,6 +95,12 @@ footer {display: none !important;}
        border: 1px solid var(--line); color: var(--muted);}
 .step.on {background: var(--accent); border-color: var(--accent); color: #fff;}
 .step.done {color: var(--ok); border-color: var(--ok);}
+
+.pbar {height: 12px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 6px auto 4px; max-width: 420px;}
+.pbar > span {display: block; height: 100%; border-radius: 99px; background: var(--accent); transition: width .3s;}
+.pct-big {font-size: 1.9rem; font-weight: 700; margin-bottom: 2px;}
+.pinfo {font-size: .82rem; color: var(--muted);}
+.step small {opacity: .85; margin-left: 4px;}
 
 .chips {display: flex; flex-wrap: wrap; gap: 8px;}
 .chip {padding: 4px 11px; border-radius: 6px; font-size: .82rem; border: 1px solid var(--line);
@@ -177,11 +186,33 @@ ACCURACY = (
 )
 
 
-def working_html(stage: int) -> str:
-    names = ["Reading video", "Recognising signs", "Building sentence"]
-    steps = "".join(f'<span class="step {"done" if i < stage else "on" if i == stage else ""}">'
-                    f'{"✓ " if i < stage else ""}{n}</span>' for i, n in enumerate(names))
-    return f'<div class="working"><div class="spinner"></div><b>{names[stage]}…</b><div class="steps">{steps}</div></div>'
+def progress_html(stages: list, idx: int, frac: float, elapsed: float, estimated: bool = False) -> str:
+    """
+    Progress card: overall percentage, a bar, and the stage list with each finished stage ticked.
+    stages: [(name, weight)], weights sum to 1; idx = current stage; frac = progress inside it (0-1).
+    """
+    frac = max(0.0, min(1.0, frac))
+    overall = sum(w for _, w in stages[:idx]) + stages[idx][1] * frac
+    pct = int(round(100 * overall))
+    name = stages[idx][0]
+    if estimated:
+        detail = f"{name}: about {int(100 * frac)}% (estimate) · {elapsed:.0f} s elapsed"
+    elif frac > 0.03:
+        left = elapsed * (1 - frac) / frac
+        detail = f"{name}: {int(100 * frac)}% · {elapsed:.0f} s elapsed · about {left:.0f} s left in this step"
+    else:
+        detail = f"{name}: starting… · {elapsed:.0f} s elapsed"
+    steps = ""
+    for i, (n, _) in enumerate(stages):
+        if i < idx:
+            steps += f'<span class="step done">✓ {n}<small>100%</small></span>'
+        elif i == idx:
+            steps += f'<span class="step on">{n}<small>{int(100 * frac)}%</small></span>'
+        else:
+            steps += f'<span class="step">{n}</span>'
+    return (f'<div class="working"><div class="pct-big">{pct}%</div>'
+            f'<div class="pbar"><span style="width:{pct}%"></span></div>'
+            f'<div class="pinfo">{detail}</div><div class="steps">{steps}</div></div>')
 
 
 def error_html(message: str) -> str:
@@ -269,32 +300,78 @@ class TranslatorApp:
             self.builders[backend] = SentenceBuilder(backend, model=self.local_llm if backend == "local" else None)
         return self.builders[backend]
 
+    def _stage(self, fn, stages, idx, estimate_s=None):
+        """
+        Run fn(progress) in a thread and yield a progress card every 0.3 s until it finishes.
+        progress(f) reports the fraction done (0-1). With no callback inside fn (e.g. the language model),
+        pass estimate_s: the bar then follows an estimated curve that never passes 95 % until fn is done.
+        Use as:  result = yield from self._stage(...)   (the yielded values are HTML strings)
+        """
+        box, out = {"p": 0.0}, {}
+
+        def target():
+            try:
+                out["v"] = fn(lambda f: box.__setitem__("p", max(0.0, min(1.0, f))))
+            except BaseException as e:  # re-raised in the caller's thread
+                out["e"] = e
+        thread = threading.Thread(target=target, daemon=True)
+        t0 = time.time()
+        thread.start()
+        while thread.is_alive():
+            elapsed = time.time() - t0
+            frac = 0.95 * (1 - math.exp(-elapsed / estimate_s)) if estimate_s else box["p"]
+            yield progress_html(stages, idx, frac, elapsed, estimated=bool(estimate_s))
+            thread.join(0.3)
+        if "e" in out:
+            raise out["e"]
+        return out.get("v")
+
     def translate(self, video_path, backend, use_emotion=True):
         if not video_path:
             yield error_html("Upload or record a video first.")
             return
-        yield working_html(0)
-        video = standard_video(video_path)
-        yield working_html(1)
-        signs = self.recognizer.recognize_video(video)
+        with_emotion = bool(use_emotion and self.emotion is not None)
+        weights = ([("Reading video", .40), ("Recognising signs", .05), ("Reading emotion", .20), ("Building sentence", .35)]
+                   if with_emotion else
+                   [("Reading video", .55), ("Recognising signs", .05), ("Building sentence", .40)])
+        i_sent = len(weights) - 1
+        yield progress_html(weights, 0, 0.0, 0.0)
+
+        # 1. Reading video: ffmpeg re-encode (first 10 %), then MediaPipe landmarks frame by frame
+        def read_video(progress):
+            progress(0.02)
+            video = standard_video(video_path)
+            progress(0.10)
+            feats = self.recognizer.video_features(video, progress=lambda f: progress(0.10 + 0.90 * f))
+            return video, feats
+        video, feats = yield from self._stage(read_video, weights, 0)
+
+        # 2. Recognising signs: split at the rests and classify each clip
+        signs = yield from self._stage(lambda progress: self.recognizer.recognize(feats), weights, 1, estimate_s=3)
         if not signs:
             yield error_html("No signs found. Make sure your upper body and hands are visible, "
                              "and that you raise your hands to sign.")
             return
 
-        yield working_html(2)
-        builder = self.builder(backend)
-        sentence = builder.build(signs)
-
+        # 3. Reading emotion (optional): face detection + emotion model over the video
         notes, emotion, final = [], None, ""
-        if use_emotion and self.emotion is not None:
-            yield working_html(2)
-            timeline = self.emotion.video_timeline(video)
+        timeline = None
+        if with_emotion:
+            timeline = yield from self._stage(lambda progress: self.emotion.video_timeline(video, progress=progress),
+                                              weights, 2)
+        elif use_emotion:
+            notes.append("Emotion model not found: copy the trained .pt files into emotion_fer/checkpoints/ to enable it.")
+
+        # 4. Building sentence: the language model gives no progress, so the bar follows an estimate
+        builder = self.builder(backend)
+        first_local = backend == "local" and builder._pipe is None   # first use also loads the model
+        estimate = 8 if backend == "claude" else (150 if first_local else 60)
+        sentence = yield from self._stage(lambda progress: builder.build(signs), weights, i_sent, estimate_s=estimate)
+
+        if timeline is not None:
             assign_sign_emotions(signs, timeline, self.fps, self.emotion.summarize)
             emotion = overall_emotion(signs, timeline, self.fps, self.emotion.summarize)
             final = fuse_text(sentence, emotion)
-        elif use_emotion:
-            notes.append("Emotion model not found: copy the trained .pt files into emotion_fer/checkpoints/ to enable it.")
         unsure = [s['word'] for s in signs if s['confidence'] < 0.6]
         if unsure:
             notes.append("Not sure about: " + ", ".join(unsure) + " (the language model chose between the top guesses).")

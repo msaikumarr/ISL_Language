@@ -99,7 +99,8 @@ class EmotionRecognizer:
         return p.cpu().numpy()
 
     # ---------------------------------------------------------------- whole video
-    def video_timeline(self, video_path: str, sample_fps: float = 5.0, max_samples: int = 600) -> List[Dict]:
+    def video_timeline(self, video_path: str, sample_fps: float = 5.0, max_samples: int = 600,
+                       progress=None) -> List[Dict]:
         """
         Emotion probabilities of the signer's face, sampled sample_fps times per second.
         Frames with no detectable face get probs=None.
@@ -110,6 +111,7 @@ class EmotionRecognizer:
         fps = cap.get(cv2.CAP_PROP_FPS)
         fps = fps if fps and 1 < fps < 240 else 30.0
         step = max(1, int(round(fps / sample_fps)))
+        total = max(1, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1)
 
         times, crops, idx = [], [], []   # idx: position in `times` of each classified crop
         i = 0
@@ -126,6 +128,8 @@ class EmotionRecognizer:
                 if box is not None:
                     crops.append(self._prepare(frame, box))
                     idx.append(len(times) - 1)
+                if progress is not None:
+                    progress(0.8 * min(1.0, i / total))   # reading + face finding = 80 %, classifying = 20 %
             i += 1
         cap.release()
 
@@ -133,6 +137,8 @@ class EmotionRecognizer:
         for s in range(0, len(crops), 64):
             for j, p in zip(idx[s:s + 64], self.classify_crops(crops[s:s + 64])):
                 probs[j] = p
+            if progress is not None:
+                progress(0.8 + 0.2 * min(1.0, (s + 64) / len(crops)))
         return [{"t": t, "probs": p} for t, p in zip(times, probs)]
 
     # ---------------------------------------------------------------- summaries

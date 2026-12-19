@@ -1,0 +1,108 @@
+{
+ "signs": [
+  {
+   "word": "Brother",
+   "confidence": 0.8655262589454651,
+   "top": [
+    [
+     "Brother",
+     0.8655
+    ],
+    [
+     "Monday",
+     0.0097
+    ],
+    [
+     "Teacher",
+     0.0073
+    ],
+    [
+     "Fan",
+     0.0063
+    ],
+    [
+     "Red",
+     0.0062
+    ]
+   ],
+   "start": 0,
+   "end": 39,
+   "emotion": {
+    "emotion": "Neutral",
+    "confidence": 0.6183099746704102
+   }
+  },
+  {
+   "word": "Car",
+   "confidence": 0.9356300234794617,
+   "top": [
+    [
+     "Car",
+     0.9356
+    ],
+    [
+     "T-Shirt",
+     0.0069
+    ],
+    [
+     "Cow",
+     0.0037
+    ],
+    [
+     "happy",
+     0.0027
+    ],
+    [
+     "Thank you",
+     0.0024
+    ]
+   ],
+   "start": 45,
+   "end": 91,
+   "emotion": {
+    "emotion": "Neutral",
+    "confidence": 0.6340018510818481
+   }
+  },
+  {
+   "word": "new",
+   "confidence": 0.9579369425773621,
+   "top": [
+    [
+     "new",
+     0.9579
+    ],
+    [
+     "Black",
+     0.0032
+    ],
+    [
+     "Hello",
+     0.002
+    ],
+    [
+     "Cell phone",
+     0.0018
+    ],
+    [
+     "good",
+     0.0017
+    ]
+   ],
+   "start": 101,
+   "end": 132,
+   "emotion": {
+    "emotion": "Neutral",
+    "confidence": 0.6639271378517151
+   }
+  }
+ ],
+ "sentence": "My brother has a new car.",
+ "final": "\"My brother has a new car.\" - said calmly.",
+ "overall": {
+  "emotion": "Neutral",
+  "confidence": 0.63530033826828
+ },
+ "face_frames": 45,
+ "sampled": 45
+}

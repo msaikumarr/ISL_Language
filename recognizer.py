@@ -78,13 +78,13 @@ class SignRecognizer:
             r['start'], r['end'] = start, end
         return results
 
-    def video_features(self, video_path: str) -> np.ndarray:
+    def video_features(self, video_path: str, progress=None) -> np.ndarray:
         """Normalised base features of a whole video (no frame cap: a sentence can be long)."""
         if self._extractor is None:
             from data.feature_extraction import MediaPipeExtractor
             self._extractor = MediaPipeExtractor(self.config.mediapipe, self.config.paths.mediapipe_models_dir)
         landmarks, _ = self._extractor.extract_video_landmarks(
-            video_path, target_fps=self.config.preprocessing.target_fps, max_frames=None)
+            video_path, target_fps=self.config.preprocessing.target_fps, max_frames=None, progress=progress)
         return self.normalizer.normalize_features(self._extractor.landmarks_to_array(landmarks))
 
     def recognize_video(self, video_path: str) -> List[Dict]:

@@ -1,0 +1,76 @@
+{
+ "signs": [
+  {
+   "word": "I",
+   "confidence": 0.934942901134491,
+   "top": [
+    [
+     "I",
+     0.9349
+    ],
+    [
+     "you (plural)",
+     0.0048
+    ],
+    [
+     "new",
+     0.0034
+    ],
+    [
+     "Court",
+     0.0034
+    ],
+    [
+     "White",
+     0.0032
+    ]
+   ],
+   "start": 0,
+   "end": 21,
+   "emotion": {
+    "emotion": "Neutral",
+    "confidence": 0.7420665621757507
+   }
+  },
+  {
+   "word": "happy",
+   "confidence": 0.9684188961982727,
+   "top": [
+    [
+     "happy",
+     0.9684
+    ],
+    [
+     "Window",
+     0.0019
+    ],
+    [
+     "T-Shirt",
+     0.0017
+    ],
+    [
+     "Thank you",
+     0.0014
+    ],
+    [
+     "Black",
+     0.0013
+    ]
+   ],
+   "start": 32,
+   "end": 58,
+   "emotion": {
+    "emotion": "Neutral",
+    "confidence": 0.4770522117614746
+   }
+  }
+ ],
+ "sentence": "I am happy.",
+ "final": "\"I am happy.\" - said calmly.",
+ "overall": {
+  "emotion": "Neutral",
+  "confidence": 0.6209579706192017
+ },
+ "face_frames": 22,
+ "sampled": 22
+}

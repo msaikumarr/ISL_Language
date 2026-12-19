@@ -344,10 +344,12 @@ class MediaPipeExtractor:
         self,
         video_path: str,
         target_fps: Optional[int] = None,
-        max_frames: Optional[int] = None
+        max_frames: Optional[int] = None,
+        progress=None
     ) -> Tuple[List[LandmarkData], Dict]:
         """
         Extract landmarks from the sampled frames of a video.
+        progress: optional callback called with the fraction done (0-1).
 
         Returns:
             Tuple of (list of LandmarkData, metadata dict)
@@ -385,6 +387,8 @@ class MediaPipeExtractor:
                         break
                     timestamp_ms = int(frame_idx * 1000.0 / original_fps)
                     landmarks_list.append(self.extract_frame_landmarks(frame, timestamp_ms))
+                    if progress is not None:
+                        progress(len(landmarks_list) / len(wanted))
                 frame_idx += 1
         finally:
             cap.release()
